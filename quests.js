@@ -1,0 +1,314 @@
+'use strict';
+/* =========================================================================
+   Quests: Knoten „Quest“ im Gesprächs-Ablaufplan.
+   Knoten:     { type:'quest', name, text, items:[{item,n}], reward:[{item,n}], rewardText }
+   Spielstand: rt.quests[knotenId] = { s: 1 aktiv | 2 erledigt, got:{item:n}, taken:{item:1}, who }
+   Ablauf: Person sagt, was sie möchte → Spieler klickt die Sachen an (jeder Klick gibt 1 ab)
+           → alles abgegeben → Belohnung in der Sprechblase anklicken → weiter über „out“.
+   Jedes Gespräch beginnt beim Start; der Ablauf führt wieder zum Quest (Abkürzung über Bedingung @quest).
+   In Bedingungen: @<knotenId> → 0 = noch nicht begonnen, 1 = aktiv, 2 = erledigt
+   ========================================================================= */
+const qNum = v => Math.max(1, Math.floor(Number(v) || 1));
+const questRows = list => (list || []).filter(r => ITEMS[r.item]);
+const questItemsText = list => questRows(list).map(r => `${qNum(r.n)}× ${ITEMS[r.item].name}`).join(', ');
+const questRt = id => { const q = (rt.quests = rt.quests || {})[id]; return q && typeof q === 'object' ? q : null; };
+const questState = id => { const q = questRt(id); return q ? q.s : 0; };
+function questSetState(id, v) {
+  v = Math.max(0, Math.min(2, Math.floor(Number(v) || 0)));
+  rt.quests = rt.quests || {};
+  if (!v) delete rt.quests[id];
+  else (rt.quests[id] = rt.quests[id] || { got: {}, taken: {} }).s = v;
+  renderQuestLog(); saveGameSoon();
+}
+// alle Quest-Knoten der Welt: [{ n, o }]
+function allQuestNodes() {
+  const out = [];
+  if (!world) return out;
+  for (const m of Object.values(world.maps)) for (const o of m.objects)
+    for (const n of (o.talk && o.talk.nodes) || []) if (n.type === 'quest') out.push({ n, o });
+  return out;
+}
+const questLabel = (n, o) => n.name || ('Quest von ' + ((o && o.name) || 'Person'));
+const questGot = (n, k) => { const q = questRt(n.id); return q ? q.got[k] || 0 : 0; };
+const questDelivered = n => questRows(n.items).every(r => questGot(n, r.item) >= qNum(r.n));
+const questRewardLeft = n => { const q = questRt(n.id); return questRows(n.reward).filter(r => !(q && q.taken[r.item])); };
+
+/* ------------------------------------------------------------ Im Gespräch */
+// offenes Quest dieser Person (Gespräch geht dort weiter)
+function pendingQuestNode(o) {
+  for (const n of (o.talk && o.talk.nodes) || []) if (n.type === 'quest' && questState(n.id) === 1) return n;
+  return null;
+}
+function questEnter(o, n) {
+  const d = dialog;
+  if (!questState(n.id)) {
+    questSetState(n.id, 1);
+    questRt(n.id).who = o.name || 'Person';
+    if (typeof sfx === 'function') sfx('quest');
+  }
+  d.node = n; d.stage = 'quest'; d.qPhase = null; d.qDone = questState(n.id) === 2;   // schon erledigt: Belohnung nur noch zeigen
+  renderQuestDialog();
+}
+function questFinish(n) {
+  questSetState(n.id, 2);
+  if (typeof sfx === 'function') sfx('quest');
+  runFrom(gLink(dialog.g, n.id, 'out'));
+}
+function renderQuestDialog() {
+  const d = dialog;
+  if (!d || d.stage !== 'quest') return;
+  const n = d.node;
+  const phase = d.qDone || questDelivered(n) ? 'reward' : 'give';
+  if (!d.qDone && phase === 'reward' && !questRewardLeft(n).length) { questFinish(n); return; }
+  if (d.qPhase !== phase) {
+    d.qPhase = phase;
+    const text = phase === 'give' ? (n.text || 'Kannst du mir das bringen?') : (n.rewardText || 'Danke! Hier ist deine Belohnung:');
+    const audio = phase === 'give' ? (n.audio || {})[0] : (n.rewardAudio || {})[0];   // Sprachaufnahme dazu
+    setLines([{ text, audio }]);
+  }
+  elChoices.innerHTML = '';
+  d.qBtns = [];
+  const box = el('div', { class: 'qd-items' });
+  if (phase === 'give') {
+    for (const r of questRows(n.items)) {
+      const need = qNum(r.n), got = Math.min(need, questGot(n, r.item)), have = countItem(r.item), full = got >= need;
+      const give = () => {
+        if (full || !countItem(r.item)) { if (!full) toast('Du hast kein ' + ITEMS[r.item].name, 1100); return; }
+        removeItem(r.item, 1);
+        const q = questRt(n.id); q.got[r.item] = (q.got[r.item] || 0) + 1;
+        if (typeof sfx === 'function') sfx('pickup');
+        saveGameSoon(); renderQuestLog(); renderQuestDialog();
+      };
+      d.qBtns.push(give);
+      box.append(el('button', {
+        class: 'qd-item' + (full ? ' full' : '') + (!full && !have ? ' none' : ''),
+        title: full ? 'Schon alles abgegeben' : have ? 'Klicken: 1 Stück abgeben' : 'Hast du nicht im Inventar',
+        onclick: give,
+      }, el('span', { class: 'qd-key', text: String(d.qBtns.length) }),
+        el('img', { class: 'qd-icon', src: itemIcon(r.item), alt: '' }),
+        el('span', { class: 'qd-name', text: ITEMS[r.item].name }),
+        el('span', { class: 'qd-num', text: `${got}/${need}` }),
+        el('span', { class: 'qd-have', text: full ? '✔' : `du hast ${have}` })));
+    }
+  } else {
+    const rew = questRows(n.reward);
+    if (rew.length) elChoices.append(el('div', { class: 'qd-title', text: 'Belohnung:' }));
+    for (const r of rew) {
+      const q = questRt(n.id), got = !!(q && q.taken[r.item]);
+      if (got) {   // schon abgeholt: nur noch zeigen
+        box.append(el('div', { class: 'qd-item taken', title: 'Schon abgeholt' },
+          el('img', { class: 'qd-icon', src: itemIcon(r.item), alt: '' }),
+          el('span', { class: 'qd-name', text: `${qNum(r.n)}× ${ITEMS[r.item].name}` }),
+          el('span', { class: 'qd-have', text: '✔' })));
+        continue;
+      }
+      const take = () => {
+        if (q.taken[r.item]) return;
+        q.taken[r.item] = 1;
+        giveToPlayer({ [r.item]: qNum(r.n) });
+        saveGameSoon(); renderQuestDialog();
+      };
+      d.qBtns.push(take);
+      box.append(el('button', { class: 'qd-item reward', title: 'Klicken: Belohnung abholen', onclick: take },
+        el('span', { class: 'qd-key', text: String(d.qBtns.length) }),
+        el('img', { class: 'qd-icon', src: itemIcon(r.item), alt: '' }),
+        el('span', { class: 'qd-name', text: `${qNum(r.n)}× ${ITEMS[r.item].name}` })));
+    }
+  }
+  elChoices.append(box);
+}
+// erledigte Quest: mit E / Leertaste weiter im Gespräch
+function questContinue() { const d = dialog; if (d && d.stage === 'quest' && d.qDone) runFrom(gLink(d.g, d.node.id, 'out')); }
+function questKey(idx) { if (dialog && dialog.chars < (dialog.lines[0] || '').length) return; const f = dialog && dialog.qBtns && dialog.qBtns[idx]; if (f) f(); }
+
+/* ------------------------------------------------------------ Quest-Marker über Personen */
+function npcQuestMark(o) {
+  if (!o.questMarker || !o.talk) return null;
+  let mark = null;
+  for (const n of o.talk.nodes) if (n.type === 'quest') {
+    const s = questState(n.id);
+    if (s === 1) return questDelivered(n) || questRows(n.items).every(r => questGot(n, r.item) + countItem(r.item) >= qNum(r.n)) ? 'ready' : 'active';
+    if (s === 0) mark = 'new';
+  }
+  return mark;
+}
+function drawQuestMarkers(list) {
+  for (const o of list) {
+    if (o.type !== 'npc' || o._emoji || (dialog && dialog.o === o)) continue;
+    const m = npcQuestMark(o);
+    if (!m) continue;
+    // mittig über dem Kopf – macht Platz, wenn dort das „E“ oder eine Sprechblase erscheint
+    if (o._say || (interact && interact.o === o)) continue;
+    const x = o.x, y = o.y - (52 * charScale(o) + 10);
+    ctx.save();
+    ctx.globalAlpha = 0.85;
+    ctx.beginPath(); ctx.arc(x, y, 6.5, 0, Math.PI * 2);
+    ctx.fillStyle = m === 'ready' ? '#3fa34d' : m === 'active' ? 'rgba(255,253,247,0.9)' : '#f0b429';
+    ctx.fill();
+    ctx.fillStyle = m === 'ready' ? '#fff' : '#4a3a10';
+    ctx.font = '800 10px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(m === 'new' ? '!' : '?', x, y + 0.5);
+    ctx.restore();
+  }
+}
+
+/* ------------------------------------------------------------ Anzeige oben rechts */
+const SHOW_QUEST_LOG = false;   // Quest-Liste oben rechts (vorerst aus)
+function renderQuestLog() {
+  const box = $('questLog');
+  if (!box || !world || !rt) return;
+  if (!SHOW_QUEST_LOG) { box.classList.add('hidden'); return; }
+  const active = allQuestNodes().filter(({ n }) => questState(n.id) === 1);
+  box.innerHTML = '';
+  box.classList.toggle('hidden', !active.length);
+  if (!active.length) return;
+  const zu = !!rt.questLogZu;
+  box.append(el('button', { class: 'ql-head', title: zu ? 'Aufklappen' : 'Zuklappen', onclick: () => { rt.questLogZu = !zu; renderQuestLog(); saveGameSoon(); } },
+    el('span', { class: 'ql-title', text: '❗ Quests' }), el('span', { class: 'ql-count', text: String(active.length) }), el('span', { class: 'ql-arrow', text: zu ? '▸' : '▾' })));
+  if (zu) return;
+  for (const { n, o } of active) {
+    const delivered = questDelivered(n);
+    const ready = !delivered && questRows(n.items).every(r => questGot(n, r.item) + countItem(r.item) >= qNum(r.n));
+    box.append(el('div', { class: 'ql-quest' + (ready || delivered ? ' ready' : '') },
+      el('div', { class: 'ql-name', text: questLabel(n, o) }),
+      el('div', { class: 'ql-text', text: 'bei ' + (o.name || 'Person') }),
+      el('div', { class: 'ql-items' }, questRows(n.items).map(r => {
+        const need = qNum(r.n), got = Math.min(need, questGot(n, r.item)), have = countItem(r.item);
+        return el('div', { class: 'ql-item' + (got >= need ? ' ok' : '') },
+          el('img', { class: 'ql-icon', src: itemIcon(r.item), alt: '' }),
+          el('span', { class: 'ql-iname', text: ITEMS[r.item].name }),
+          el('span', { class: 'ql-num', text: got >= need ? `${need}/${need}` : `${got}/${need}` + (have ? ` (+${Math.min(have, need - got)})` : '') }));
+      })),
+      delivered ? el('div', { class: 'ql-ready', text: '🎁 Belohnung abholen' }) : ready ? el('div', { class: 'ql-ready', text: '✔ Alles dabei – jetzt abgeben' }) : null));
+  }
+}
+
+/* ------------------------------------------------------------ Editor */
+// Stand im aktuellen Spielstand – wird am Quest-Block im Gesprächs-Editor angezeigt
+function questNodeStatus(n) {
+  const st = questState(n.id), q = questRt(n.id), rew = questRows(n.reward);
+  const taken = rew.filter(r => q && q.taken[r.item]).length;
+  const rows = [];
+  if (st === 2) {
+    rows.push(['done', '✔ Quest abgeschlossen']);
+    if (rew.length) rows.push(taken >= rew.length ? ['done', '🎁 Belohnung abgeholt'] : ['open', `🎁 Belohnung abgeholt: ${taken}/${rew.length}`]);
+  } else if (st === 1) {
+    const delivered = questDelivered(n);
+    rows.push(['run', '● läuft · ' + questRows(n.items).map(r => `${Math.min(questGot(n, r.item), qNum(r.n))}/${qNum(r.n)} ${ITEMS[r.item].name}`).join(', ')]);
+    if (delivered && rew.length) rows.push(['open', `🎁 Belohnung noch nicht abgeholt (${taken}/${rew.length})`]);
+  } else rows.push(['new', '○ noch nicht begonnen']);
+  return el('div', { class: 'gquest-st' }, rows.map(([k, t]) => el('div', { class: 'gq-' + k, text: t })));
+}
+function itemSelect(value, onChange) {
+  const s = el('select', { class: 'qsel-item' }, Object.keys(ITEMS).map(k => el('option', { value: k, text: ITEMS[k].name })));
+  s.value = ITEMS[value] ? value : Object.keys(ITEMS)[0];
+  s.addEventListener('change', () => { pushUndo(); onChange(s.value); scheduleSave(); });
+  return s;
+}
+function questItemRows(list, onChange) {
+  const box = el('div', { class: 'cond' });
+  const render = () => {
+    box.innerHTML = '';
+    if (!list.length) box.append(el('div', { class: 'cond-none', text: 'nichts' }));
+    list.forEach((r, i) => {
+      const num = el('input', { type: 'text', class: 'val qnum', value: String(r.n), placeholder: '1' });
+      bindInput(num, v => { r.n = qNum(v); onChange(); });
+      box.append(el('div', { class: 'cond-row' }, num, el('span', { class: 'qmal', text: '×' }),
+        itemSelect(r.item, v => { r.item = v; onChange(); }),
+        miniBtn('✕', 'entfernen', () => { pushUndo(); list.splice(i, 1); render(); onChange(); scheduleSave(); }, 'x')));
+    });
+    box.append(el('button', { class: 'add', text: '+ Gegenstand', onclick: () => { pushUndo(); list.push({ item: Object.keys(ITEMS)[0], n: 1 }); render(); onChange(); scheduleSave(); } }));
+  };
+  render();
+  return box;
+}
+function questInspector(n, onChange) {
+  const name = el('input', { type: 'text', value: n.name || '', placeholder: 'z. B. Holz für Greta (optional)' });
+  bindInput(name, v => { n.name = v; onChange(); });
+  const text = el('textarea', { rows: 2, value: n.text || '', placeholder: 'Kannst du mir das bringen?' });
+  // Sprachaufnahmen: je eine für den Text und den Belohnungstext
+  const textProxy = (tk, ak) => ({ get lines() { return [n[tk] || ''] }, get audio() { return n[ak]; }, set audio(v) { n[ak] = v; } });
+  const recText = audioEditor(textProxy('text', 'audio'), 'lines', 'audio');
+  const recReward = audioEditor(textProxy('rewardText', 'rewardAudio'), 'lines', 'audio');
+  bindInput(text, v => { n.text = v; recText.refresh(); onChange(); });
+  const rtext = el('textarea', { rows: 2, value: n.rewardText || '', placeholder: 'Danke! Hier ist deine Belohnung:' });
+  bindInput(rtext, v => { n.rewardText = v; recReward.refresh(); onChange(); });
+  return el('div', {},
+    el('p', { class: 'hint', text: 'Die Person sagt, was sie möchte. Ist bei „Muss abgegeben werden“ nichts eingetragen, ist es ein Geschenk: Es gibt gleich die Belohnung. Im Spiel klickt man die Sachen an – jeder Klick gibt 1 Stück aus dem Inventar ab. Erst wenn alles abgegeben und die Belohnung abgeholt ist, geht es beim Ausgang weiter. Bis dahin bleibt das Gespräch hier stehen, auch beim nächsten Ansprechen.' }),
+    el('div', { class: 'ilabel', text: 'Name (für die Quest-Liste)' }), name,
+    el('div', { class: 'ilabel', text: 'Person sagt' }), text, recText.el,
+    el('div', { class: 'ilabel', text: 'Muss abgegeben werden' }), questItemRows(n.items = n.items || [], onChange),
+    el('div', { class: 'ilabel', text: 'Belohnung' }), questItemRows(n.reward = n.reward || [], onChange),
+    el('div', { class: 'ilabel', text: 'Person sagt bei der Belohnung' }), rtext, recReward.el,
+    el('p', { class: 'hint', text: 'Quest-Marker über der Person: unter Verhalten einschalten. In Bedingungen heisst diese Quest „' + questLabel(n, gEd && gEd.o) + ' (Quest)“: 0 = nicht begonnen, 1 = aktiv, 2 = erledigt.' }));
+}
+
+/* =========================================================================
+   Handel: Knoten „Handel“ im Gesprächs-Ablaufplan.
+   Knoten: { type:'trade', text, offers:[{id, item, n, pay, cost}] }  → „n× item für cost× pay“
+   Im Spiel: Angebote anklicken (oder 1–9), jeder Klick kauft einmal. Leertaste/E = fertig → weiter über „out“.
+   ========================================================================= */
+const tradeOffers = n => (n.offers || []).filter(f => ITEMS[f.item] && ITEMS[f.pay]);
+const tradeOfferText = f => `${qNum(f.n)}× ${ITEMS[f.item].name} für ${qNum(f.cost)}× ${ITEMS[f.pay].name}`;
+function tradeEnter(o, n) {
+  const d = dialog;
+  d.node = n; d.stage = 'trade';
+  setLines([{ text: n.text || 'Was darf es sein?', audio: (n.audio || {})[0] }]);
+  renderTradeDialog();
+}
+function renderTradeDialog() {
+  const d = dialog;
+  if (!d || d.stage !== 'trade') return;
+  elChoices.innerHTML = '';
+  d.qBtns = [];
+  const box = el('div', { class: 'qd-items' });
+  for (const f of tradeOffers(d.node)) {
+    const cost = qNum(f.cost), n = qNum(f.n), have = countItem(f.pay), ok = have >= cost;
+    const buy = () => {
+      if (countItem(f.pay) < cost) { toast('Nicht genug ' + ITEMS[f.pay].name, 1100); if (typeof sfx === 'function') sfx('error'); return; }
+      removeItem(f.pay, cost);
+      giveToPlayer({ [f.item]: n });
+      saveGameSoon(); renderTradeDialog();
+    };
+    d.qBtns.push(buy);
+    box.append(el('button', { class: 'qd-item trade' + (ok ? '' : ' none'), title: ok ? 'Klicken: kaufen' : 'Du hast zu wenig ' + ITEMS[f.pay].name, onclick: buy },
+      el('span', { class: 'qd-key', text: String(d.qBtns.length) }),
+      el('img', { class: 'qd-icon', src: itemIcon(f.item), alt: '' }),
+      el('span', { class: 'qd-name', text: (n > 1 ? n + '× ' : '') + ITEMS[f.item].name }),
+      el('span', { class: 'qd-price' }, el('span', { text: String(cost) }), el('img', { src: itemIcon(f.pay), alt: ITEMS[f.pay].name, title: ITEMS[f.pay].name }))));
+  }
+  if (!d.qBtns.length) box.append(el('div', { class: 'qd-title', text: 'Heute gibt es nichts.' }));
+  elChoices.append(box);
+}
+function tradeContinue() { const d = dialog; if (d && d.stage === 'trade') runFrom(gLink(d.g, d.node.id, 'out')); }
+function tradeInspector(n, onChange) {
+  n.offers = n.offers || [];
+  const text = el('textarea', { rows: 2, value: n.text || '', placeholder: 'Was darf es sein?' });
+  const textProxy = { get lines() { return [n.text || ''] }, get audio() { return n.audio; }, set audio(v) { n.audio = v; } };
+  const rec = audioEditor(textProxy, 'lines', 'audio');
+  bindInput(text, v => { n.text = v; rec.refresh(); onChange(); });
+  const list = el('div', { class: 'cond' });
+  const render = () => {
+    list.innerHTML = '';
+    if (!n.offers.length) list.append(el('div', { class: 'cond-none', text: 'noch keine Angebote' }));
+    n.offers.forEach((f, i) => {
+      const num = el('input', { type: 'text', class: 'val qnum', value: String(f.n), placeholder: '1', title: 'Anzahl, die man bekommt' });
+      bindInput(num, v => { f.n = qNum(v); onChange(); });
+      const cost = el('input', { type: 'text', class: 'val qnum', value: String(f.cost), placeholder: '1', title: 'Preis' });
+      bindInput(cost, v => { f.cost = qNum(v); onChange(); });
+      list.append(el('div', { class: 'trade-row' },
+        el('div', { class: 'cond-row' }, num, el('span', { class: 'qmal', text: '×' }), itemSelect(f.item, v => { f.item = v; onChange(); }),
+          miniBtn('✕', 'Angebot entfernen', () => { pushUndo(); n.offers.splice(i, 1); render(); onChange(); scheduleSave(); }, 'x')),
+        el('div', { class: 'cond-row' }, el('span', { class: 'qfuer', text: 'für' }), cost, el('span', { class: 'qmal', text: '×' }), itemSelect(f.pay, v => { f.pay = v; onChange(); }))));
+    });
+    list.append(el('button', { class: 'add', text: '+ Angebot', onclick: () => {
+      pushUndo(); n.offers.push({ id: gid(), item: Object.keys(ITEMS)[0], n: 1, pay: ITEMS.gold ? 'gold' : Object.keys(ITEMS)[0], cost: 1 });
+      render(); onChange(); scheduleSave();
+    } }));
+  };
+  render();
+  return el('div', {},
+    el('p', { class: 'hint', text: 'Die Person bietet Sachen an. Im Spiel klickt man ein Angebot an (oder drückt 1–9) und kauft es – so oft man will, solange man genug bezahlen kann. Mit Leertaste geht es beim Ausgang „fertig“ weiter.' }),
+    el('div', { class: 'ilabel', text: 'Person sagt' }), text, rec.el,
+    el('div', { class: 'ilabel', text: 'Angebote' }), list);
+}
