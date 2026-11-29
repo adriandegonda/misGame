@@ -223,7 +223,7 @@ function questItemRows(list, onChange) {
   return box;
 }
 function questInspector(n, onChange) {
-  const name = el('input', { type: 'text', value: n.name || '', placeholder: 'z. B. Holz für Greta (optional)' });
+  const name = el('input', { type: 'text', value: n.name || '', placeholder: 'z. B. Holz für Lili (optional)' });
   bindInput(name, v => { n.name = v; onChange(); });
   const text = el('textarea', { rows: 2, value: n.text || '', placeholder: 'Kannst du mir das bringen?' });
   // Sprachaufnahmen: je eine für den Text und den Belohnungstext
@@ -262,21 +262,30 @@ function renderTradeDialog() {
   elChoices.innerHTML = '';
   d.qBtns = [];
   const box = el('div', { class: 'qd-items' });
-  for (const f of tradeOffers(d.node)) {
+  // Angebote, bei denen man Goldmünzen bekommt, sind Verkäufe: „3× Holz → 1 Gold“
+  const all = tradeOffers(d.node), isSell = f => f.item === 'gold' && f.pay !== 'gold';
+  const buys = all.filter(f => !isSell(f)), sells = all.filter(isSell);
+  const offerBtn = (f, sell) => {
     const cost = qNum(f.cost), n = qNum(f.n), have = countItem(f.pay), ok = have >= cost;
     const buy = () => {
-      if (countItem(f.pay) < cost) { toast('Nicht genug ' + ITEMS[f.pay].name, 1100); if (typeof sfx === 'function') sfx('error'); return; }
+      if (countItem(f.pay) < cost) { if (typeof sfx === 'function') sfx('error'); return; }   // zu wenig: nur kurzer Ton, Angebot ist ohnehin ausgegraut
       removeItem(f.pay, cost);
       giveToPlayer({ [f.item]: n });
       saveGameSoon(); renderTradeDialog();
     };
     d.qBtns.push(buy);
-    box.append(el('button', { class: 'qd-item trade' + (ok ? '' : ' none'), title: ok ? 'Klicken: kaufen' : 'Du hast zu wenig ' + ITEMS[f.pay].name, onclick: buy },
+    const [main, mainN, price, priceN] = sell ? [f.pay, cost, f.item, n] : [f.item, n, f.pay, cost];
+    box.append(el('button', { class: 'qd-item trade' + (sell ? ' sell' : '') + (ok ? '' : ' none'),
+      title: ok ? (sell ? 'Klicken: verkaufen' : 'Klicken: kaufen') : 'Du hast zu wenig ' + ITEMS[f.pay].name, onclick: buy },
       el('span', { class: 'qd-key', text: String(d.qBtns.length) }),
-      el('img', { class: 'qd-icon', src: itemIcon(f.item), alt: '' }),
-      el('span', { class: 'qd-name', text: (n > 1 ? n + '× ' : '') + ITEMS[f.item].name }),
-      el('span', { class: 'qd-price' }, el('span', { text: String(cost) }), el('img', { src: itemIcon(f.pay), alt: ITEMS[f.pay].name, title: ITEMS[f.pay].name }))));
-  }
+      el('img', { class: 'qd-icon', src: itemIcon(main), alt: '' }),
+      el('span', { class: 'qd-name', text: (mainN > 1 ? mainN + '× ' : '') + ITEMS[main].name }),
+      el('span', { class: 'qd-price' }, el('span', { text: (sell ? '+' : '') + priceN }), el('img', { src: itemIcon(price), alt: ITEMS[price].name, title: ITEMS[price].name }))));
+  };
+  if (buys.length && sells.length) box.append(el('div', { class: 'qd-title', text: 'Kaufen' }));
+  buys.forEach(f => offerBtn(f, false));
+  if (sells.length) box.append(el('div', { class: 'qd-title', text: 'Verkaufen' }));
+  sells.forEach(f => offerBtn(f, true));
   if (!d.qBtns.length) box.append(el('div', { class: 'qd-title', text: 'Heute gibt es nichts.' }));
   elChoices.append(box);
 }
@@ -308,7 +317,7 @@ function tradeInspector(n, onChange) {
   };
   render();
   return el('div', {},
-    el('p', { class: 'hint', text: 'Die Person bietet Sachen an. Im Spiel klickt man ein Angebot an (oder drückt 1–9) und kauft es – so oft man will, solange man genug bezahlen kann. Mit Leertaste geht es beim Ausgang „fertig“ weiter.' }),
+    el('p', { class: 'hint', text: 'Die Person bietet Sachen an. Im Spiel klickt man ein Angebot an (oder drückt 1–9) und kauft es – so oft man will, solange man genug bezahlen kann. Verkaufen: als Angebot „Goldmünze für 3× Holz“ eintragen. Mit Leertaste geht es beim Ausgang „fertig“ weiter.' }),
     el('div', { class: 'ilabel', text: 'Person sagt' }), text, rec.el,
     el('div', { class: 'ilabel', text: 'Angebote' }), list);
 }

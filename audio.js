@@ -157,7 +157,7 @@ function collectAudioIds(data) {
   return [...ids];
 }
 /* ---------- Zuschneiden ---------- */
-let trimClose = null;
+let trimClose = null, trimSpace = null;   // trimSpace: Leertaste im Zuschneiden-Fenster (Abspielen/Stoppen)
 async function openTrimmer(owner, key, i, refresh) {
   const ref = clipRef(owner[key][i]);
   const buf = await clipBuffer(ref.id);
@@ -197,25 +197,45 @@ async function openTrimmer(owner, key, i, refresh) {
       rrect(c, x - 9, H - 24, 18, 22, 5, '#e0a03c');
       c.fillStyle = '#fff'; c.fillRect(x - 3, H - 18, 1.5, 10); c.fillRect(x + 1.5, H - 18, 1.5, 10);
     }
+    // Abspielmarker (Klick auf die Wellen setzt ihn) + laufende Position
+    const mx = tx(cur);
+    c.fillStyle = '#33402c'; c.fillRect(mx - 1, 0, 2, WH + 4);
+    c.beginPath(); c.moveTo(mx - 6, 0); c.lineTo(mx + 6, 0); c.lineTo(mx, 8); c.closePath(); c.fill();
     const pos = clipPosition();
     if (pos != null) { c.fillStyle = '#e5484d'; c.fillRect(tx(pos) - 1, 0, 2, H); }
+    if (playBtn) playBtn.textContent = pos != null ? '■ Stopp' : '▶ Anhören';
     info.textContent = `Start ${s.toFixed(2)} s  ·  Ende ${e.toFixed(2)} s  ·  Länge ${(e - s).toFixed(2)} s  (gesamt ${D.toFixed(2)} s)`;
   }
   function loop() { draw(); raf = requestAnimationFrame(loop); }
-  let dragH = null;
+  // Nur die Griffe (unten) bzw. die Linie selbst verschieben Start/Ende – sonst setzt ein Klick den Abspielmarker
+  let dragH = null, cur = s, playBtn = null;
+  const hitHandle = (x, y) => {
+    const near = t => Math.abs(x - tx(t)) <= (y >= H - 26 ? 11 : 4);
+    const ds = near(s), de = near(e);
+    if (ds && de) return Math.abs(x - tx(s)) <= Math.abs(x - tx(e)) ? 's' : 'e';
+    return ds ? 's' : de ? 'e' : null;
+  };
+  const playing = () => clipPosition() != null;
+  const playFrom = t => { cur = clamp(t, 0, D); playClip(ref.id, null, { s: cur >= s && cur < e - 0.02 ? cur : s, e }); };
+  const toggle = () => {
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    if (playing()) stopClip(); else playFrom(cur);
+  };
+  trimSpace = toggle;
   cv.addEventListener('pointerdown', ev => {
-    const x = ev.offsetX;
-    dragH = Math.abs(x - tx(s)) < Math.abs(x - tx(e)) ? 's' : 'e';
+    dragH = hitHandle(ev.offsetX, ev.offsetY) || 'cur';
     cv.setPointerCapture(ev.pointerId);
     move(ev);
   });
   const move = ev => {
-    if (!dragH) return;
+    if (!dragH) { cv.style.cursor = hitHandle(ev.offsetX, ev.offsetY) ? 'ew-resize' : 'pointer'; return; }
     const t = tt(ev.offsetX);
-    if (dragH === 's') s = clamp(t, 0, e - 0.05); else e = clamp(t, s + 0.05, D);
+    if (dragH === 's') s = clamp(t, 0, e - 0.05);
+    else if (dragH === 'e') e = clamp(t, s + 0.05, D);
+    else cur = t;
   };
   cv.addEventListener('pointermove', move);
-  cv.addEventListener('pointerup', () => { dragH = null; });
+  cv.addEventListener('pointerup', () => { if (dragH === 'cur' && playing()) playFrom(cur); dragH = null; });
   // Stille am Anfang/Ende automatisch erkennen
   function autoTrim() {
     const thr = maxPeak * 0.12;
@@ -224,15 +244,15 @@ async function openTrimmer(owner, key, i, refresh) {
     while (b > a && peaks[b] < thr) b--;
     s = clamp((a / N) * D - 0.08, 0, D); e = clamp(((b + 1) / N) * D + 0.12, s + 0.05, D);
   }
-  const close = () => { cancelAnimationFrame(raf); stopClip(); m.remove(); trimClose = null; };
+  const close = () => { cancelAnimationFrame(raf); stopClip(); m.remove(); trimClose = null; trimSpace = null; };
   const m = el('div', { class: 'modal', id: 'trimModal', onmousedown: ev => { if (ev.target === m) close(); } },
     el('div', { class: 'card trim' },
-      el('div', { class: 'trim-head' }, el('b', { text: '✂ Aufnahme zuschneiden' }), el('span', { class: 'hint', text: 'Die orangen Griffe ziehen, um Anfang und Ende festzulegen.' })),
+      el('div', { class: 'trim-head' }, el('b', { text: '✂ Aufnahme zuschneiden' }), el('span', { class: 'hint', text: 'Orange Griffe ziehen = Anfang/Ende · Klick auf die Wellen = Abspielmarker · Leertaste = abspielen/stoppen' })),
       cv, info,
       el('div', { class: 'row' },
-        el('button', { class: 'btn solid', text: '▶ Anhören', onclick: () => playClip(ref.id, null, { s, e }) }),
+        (playBtn = el('button', { class: 'btn solid trim-play', text: '▶ Anhören', onclick: toggle })),
         el('button', { class: 'btn solid', text: '✨ Stille abschneiden', onclick: autoTrim }),
-        el('button', { class: 'btn solid', text: 'Zurücksetzen', onclick: () => { s = 0; e = D; } })),
+        el('button', { class: 'btn solid', text: 'Zurücksetzen', onclick: () => { s = 0; e = D; cur = 0; } })),
       el('div', { class: 'row' },
         el('button', {
           class: 'btn solid danger', text: '✂ Abgeschnittenes löschen', title: 'Erstellt eine neue, kürzere Aufnahme – die abgeschnittenen Teile sind danach weg',
@@ -292,6 +312,6 @@ async function exportAudio(data) {
 }
 async function importAudio(audio) {
   for (const [id, url] of Object.entries(audio || {})) {
-    try { const b = await (await fetch(url)).blob(); await AudioStore.put(id, b); clipUrls.delete(id); } catch (e) { /* ignorieren */ }
+    try { const b = await (await fetch(url)).blob(); await AudioStore.put(id, b); clipUrls.delete(id); bufCache.delete(id); } catch (e) { /* ignorieren */ }
   }
 }

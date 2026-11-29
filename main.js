@@ -3,6 +3,7 @@
 (function init() {
   let data = null;
   try { data = JSON.parse(localStorage.getItem(STORAGE_KEY)); } catch (e) { data = null; }
+  const firstStart = !data;   // allererster Start: Beispielwelt + Pausenmenü
   try { if (data) load(data); else load(demoWorld()); }
   catch (e) { console.warn(e); load(demoWorld()); }
   rt = loadGame() || freshRuntime();
@@ -39,4 +40,5 @@
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
+  if (firstStart) { scheduleSave(); openMenu(); }
 })();

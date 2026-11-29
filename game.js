@@ -848,38 +848,36 @@ function makeRoom(kind, house, parentId) {
       add('table', 7, 7); add('chair', 6, 7); add('chair', 8, 7);
       add('npc', 2, 3, {
         name: 'Wirtin Hanne', color: '#8e5bd9', hair: '#a33c2a', skin: SKINS[1],
-        vars: [{ name: 'getraenke', value: '0' }],
-        dialogs: [
-          newNode(['Ich glaube, du hattest genug Apfelsaft für heute.'], 'getraenke >= 3'),
-          newNode(['Willkommen in der Taverne! Was darf es sein?'], '', [
-            newAnswer('Einen Apfelsaft, bitte. (1 Gold)', 'getraenke += 1, #gold -= 1', ['Bitte schön! Du hast noch {#gold} Goldmünzen.'], { cond: '#gold >= 1' }),
-            newAnswer('Ich habe leider kein Gold.', '', ['Valentina hat sicher Arbeit für dich. Sie steht meist am Dorfplatz.'], { cond: '#gold < 1' }),
-            newAnswer('Nichts, danke.', '', ['Dann einen schönen Tag noch!']),
-          ]),
-        ],
+        talk: flowTalk([
+          { type: 'say', lines: ['Willkommen in der Taverne!'] },
+          { type: 'trade', text: 'Was darf es sein?', offers: [
+            { id: 'o1', item: 'saft', n: 1, pay: 'gold', cost: 1 }] },
+          { type: 'say', lines: ['Viva! Komm bald wieder.'] }]),
       });
       break;
     case 'laden':
       add('shelf', 2, 3); add('shelf', 8, 3); add('plant', 1, 3); add('chest', 9, 4);
       add('counter', 5, 5); add('barrel', 1, 6); add('barrel', 9, 6);
       add('npc', 5, 4, {
-        name: 'Händler Odo', color: '#e0a03c', hair: '#2b2b2b', skin: SKINS[2],
+        name: 'Händler Guido', color: '#e0a03c', hair: '#2b2b2b', skin: SKINS[2],
         talk: flowTalk([
           { type: 'say', lines: ['Willkommen in meinem Laden!'] },
           { type: 'trade', text: 'Schau dich ruhig um. Was darf es sein?', offers: [
             { id: 'o1', item: 'apfel', n: 1, pay: 'gold', cost: 1 },
             { id: 'o2', item: 'saft', n: 1, pay: 'gold', cost: 2 },
             { id: 'o3', item: 'buschsamen', n: 3, pay: 'gold', cost: 2 },
-            { id: 'o4', item: 'steinaxt', n: 1, pay: 'gold', cost: 6 }] },
+            { id: 'o4', item: 'steinaxt', n: 1, pay: 'gold', cost: 6 },
+            { id: 'v1', item: 'gold', n: 1, pay: 'holz', cost: 3 },     // verkaufen: 3 Holz → 1 Gold
+            { id: 'v2', item: 'gold', n: 1, pay: 'stein', cost: 3 }] },
           { type: 'say', lines: ['Danke und bis bald!'] }]),
       });
       break;
     case 'schmiede':
       add('fireplace', 2, 3); add('anvil', 4, 5); add('barrel', 8, 3); add('barrel', 9, 3); add('chest', 9, 6);
-      add('npc', 5, 4, { name: 'Schmiedin Greta', color: '#5b6c8f', hair: '#6b4423', skin: SKINS[3], questMarker: true,
+      add('npc', 5, 4, { name: 'Schmiedin Lili', color: '#5b6c8f', hair: '#6b4423', skin: SKINS[3], questMarker: true,
         talk: flowTalk([
           { type: 'say', lines: ['Klong! Klong!', 'Mir geht das Holz für die Esse aus.'] },
-          { id: 'q_greta', type: 'quest', name: 'Holz für Greta', text: 'Bringst du mir 5 Holz? Ich bezahle gut.', items: [{ item: 'holz', n: 5 }], reward: [{ item: 'gold', n: 4 }], rewardText: 'Danke! Hier, deine Belohnung.' },
+          { id: 'q_greta', type: 'quest', name: 'Holz für Lili', text: 'Bringst du mir 5 Holz? Ich bezahle gut.', items: [{ item: 'holz', n: 5 }], reward: [{ item: 'gold', n: 4 }], rewardText: 'Danke! Hier, deine Belohnung.' },
           { type: 'set', actions: [{ v: '$ansehen', op: '+=', val: '1' }] },
           { type: 'say', lines: ['Im Dorf spricht man schon gut über dich!'] }],
           { cond: '@q_greta == 2', lines: ['Klong! Das Feuer brennt wieder prächtig – dank dir.'] }) });
@@ -965,7 +963,7 @@ function demoWorld() {
   }
   objs.push(makeObj('well', 33 * T, 25.3 * T, { v: 0.5 }));
   for (const [tx, ty] of [[29, 21], [36, 21], [29, 28], [36, 28]]) add('lamp', tx, ty);
-  add('sign', 35, 31, { lines: ['Willkommen in der Beispielwelt!', 'Nordwest: Taverne  ·  Südwest: Laden  ·  Osten: Froschteich', 'Bitte nicht die Blumen zertrampeln.'] });
+  add('sign', 35, 31, { lines: ['Willkommen in der Beispielwelt!', 'Nordwest: Taverne  ·  Südwest: Laden  ·  Osten: Froschteich', 'Bitte nicht die Blumen zertrampeln.', 'Alles, was du hier siehst, kannst du selber nachbauen.'] });
 
   for (let tx = 14; tx < 20; tx++) { add('fence', tx, 29); if (tx !== 17) add('fence', tx, 35); }
   for (let ty = 30; ty <= 35; ty++) {
@@ -975,22 +973,22 @@ function demoWorld() {
   for (let tx = 15; tx < 20; tx++) for (let ty = 30; ty < 35; ty += 2) add('turnip', tx, ty);   // Rübenacker
   for (const [tx, ty] of [[23, 22], [28, 22], [38, 22], [43, 22], [23, 31], [28, 31], [43, 31], [31, 19], [35, 19], [50, 19], [42, 16]]) add('flowers', tx, ty);
 
-  // Personen – Valentina & Jost zeigen das Variablen-System
+  // Personen – Valentina & Martin zeigen das Variablen-System
   add('npc', 27, 26, {
     name: 'Valentina', body: 'frau', color: '#d9534f', hair: '#6b4423', skin: SKINS[0],
     vars: [{ name: 'zustand', value: '0' }],
     dialogs: [
-      newNode(['Hallo und herzlich willkommen bei uns im Dorf!', 'Sag mal, könntest du mir helfen? Bauer Jost wartet auf eine Nachricht von mir.'], 'zustand == 0', [
+      newNode(['Hallo und herzlich willkommen bei uns im Dorf!', 'Sag mal, könntest du mir helfen? Bauer Martin wartet auf eine Nachricht von mir.'], 'zustand == 0', [
         newAnswer('Klar, mach ich!', 'zustand = 1, $nachricht = 1', ['Danke! Sag ihm: Das Fest beginnt bei Sonnenuntergang.', 'Er ist meistens drüben am Teich.']),
         newAnswer('Jetzt gerade nicht.', '', ['Schade. Vielleicht später?']),
       ]),
-      newNode(['Warst du schon bei Jost? Er ist meistens am Teich im Nordosten.'], 'zustand == 1 && $nachricht == 1'),
+      newNode(['Warst du schon bei Martin? Er ist meistens am Teich im Nordosten.'], 'zustand == 1 && $nachricht == 1'),
       newNode(['Du hast es ihm gesagt? Wunderbar!', 'Hier, ein kleines Dankeschön: 5 Goldmünzen.'], 'zustand == 1 && $nachricht == 2', [], 'zustand = 2, #gold += 5, $ansehen += 1'),
-      newNode(['Schön, dich zu sehen!', 'In der Taverne gibt es übrigens den besten Apfelsaft.']),
+      newNode(['Schön, dich zu sehen!', 'In der Taverne gibt es übrigens den besten Beerensaft.']),
     ],
   });
   add('npc', 44, 18, {
-    name: 'Bauer Jost', color: '#7a8a3a', hair: '#d9d2c5', skin: SKINS[1], wander: true,
+    name: 'Bauer Martin', color: '#7a8a3a', hair: '#d9d2c5', skin: SKINS[1], wander: true,
     dialogs: [
       newNode(['Oh, hallo! Du siehst aus, als hättest du eine Nachricht für mich.'], '$nachricht == 1', [
         newAnswer('Das Fest beginnt bei Sonnenuntergang!', '$nachricht = 2', ['Wunderbar, ich bringe Rüben mit!', 'Sag Valentina bitte Bescheid, dass ich komme.']),
@@ -1003,7 +1001,7 @@ function demoWorld() {
     ],
   });
   add('npc', 37, 35, {
-    name: 'Pip', body: 'junge', color: '#e0a03c', hair: '#c98b3c', skin: SKINS[2], wander: true,
+    name: 'Ben', body: 'junge', color: '#e0a03c', hair: '#c98b3c', skin: SKINS[2], wander: true,
     dialogs: [
       newNode(['Ooh! Sind das Erdbeeren in deiner Tasche?'], '#erdbeere >= 1', [
         newAnswer('Hier, eine für dich.', '#erdbeere -= 1, #gold += 1, $ansehen += 1', ['Danke!! Hier, eine Goldmünze für dich.']),
@@ -1014,13 +1012,12 @@ function demoWorld() {
   });
   add('npc', 27, 33, {
     name: 'Luisa', body: 'maedchen', color: '#d95b9a', hair: '#c98b3c', skin: SKINS[0],
-    dialogs: [
-      newNode(['Ist das ein Blumenstrauss? Der ist wunderschön!'], '#strauss >= 1', [
-        newAnswer('Den schenke ich dir.', '#strauss -= 1, #gold += 2, $ansehen += 1', ['Danke! Hier, zwei Goldmünzen.']),
-        newAnswer('Der ist für jemand anderen.', '', ['Oh, schade.']),
-      ]),
-      newNode(['Ich liebe Blumen!', 'Aus drei Blumen kann man an der Werkbank einen Strauss binden.']),
-    ],
+    talk: flowTalk([
+      { type: 'say', lines: ['Ich liebe Blumen!', 'Aus drei Blumen kann man an der Werkbank einen Strauss binden.'] },
+      { id: 'q_luisa', type: 'quest', name: 'Blumenstrauss für Luisa', text: 'Bringst du mir einen Blumenstrauss?', items: [{ item: 'strauss', n: 1 }], reward: [{ item: 'gold', n: 2 }], rewardText: 'Der ist wunderschön! Danke – hier, zwei Goldmünzen.' },
+      { type: 'set', actions: [{ v: '$ansehen', op: '+=', val: '1' }] },
+      { type: 'say', lines: ['Den stelle ich gleich ins Wasser.'] }],
+      { cond: '@q_luisa == 2', lines: ['Mein Blumenstrauss duftet so gut!'] }),
   });
   add('npc', 34, 6, { name: 'Wache Bruno', color: '#5b6c8f', hair: '#2b2b2b', skin: SKINS[3],
     talk: flowTalk([
@@ -1039,7 +1036,7 @@ function demoWorld() {
   const wald = makeRegion(4, 36, 30, 46, 'Wald Süd');
   const teich = makeRegion(38, 16, 55, 21, 'Teichufer');
   teich.color = '#5b8dd9'; wald.color = '#3fa87a';
-  map.objects.find(o => o.name === 'Bauer Jost').region = teich.id;
+  map.objects.find(o => o.name === 'Bauer Martin').region = teich.id;
   add('robot', 31, 33, { name: 'Robo', color: '#8fa3b8', region: wald.id, trigger: 'holz', energy: 60 });
   // Weide mit Tieren und Heu
   const weide = makeRegion(47, 26, 59, 36, 'Weide');
@@ -1072,7 +1069,20 @@ function demoWorld() {
   world.name = 'Beispielwelt';
   // Weltvariable „Ansehen im Dorf“: steigt, wenn man hilft – wird oben im Spiel angezeigt
   world.globals = ['$ansehen', '$nachricht']; world.globalVals = { '$ansehen': '0' }; world.globalHud = { '$ansehen': 'Ansehen im Dorf' };
-  return serialize();
+  return applyDemoAudio(serialize());
+}
+// Sprachaufnahmen der Beispielwelt (demo-audio.js): Sätze anhand von Person + Text zuordnen, Aufnahmen im Browser ablegen
+function applyDemoAudio(data) {
+  if (typeof DEMO_AUDIO === 'undefined') return data;
+  for (const m of Object.values(data.maps)) for (const o of m.objects) {
+    if (!o.talk) continue;
+    for (const n of o.talk.nodes) (n.lines || []).forEach((line, i) => {
+      const r = DEMO_AUDIO.lines[o.name + '|' + line];
+      if (r) (n.audio = n.audio || {})[i] = r;
+    });
+  }
+  if (typeof importAudio === 'function') importAudio(DEMO_AUDIO.clips);
+  return data;
 }
 function emptyWorld() {
   const w = 64, h = 48;
@@ -1082,7 +1092,7 @@ function emptyWorld() {
 /* ======================================================================
    Ausdrücke & Variablen (eigener kleiner Parser, kein eval)
    Bedingung:  zustand == 0 && $gold >= 5     (auch: und / oder / nicht)
-   Wirkung:    zustand = 1, $gold += 5, name = "Pip"
+   Wirkung:    zustand = 1, $gold += 5, name = "Ben"
    ====================================================================== */
 const TOKEN_RE = /\s*(?:(\d+(?:\.\d+)?)|("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|([$#@A-Za-zÄÖÜäöüß_][\wÄÖÜäöüß$]*)|(==|!=|<=|>=|&&|\|\||[<>!+\-*/()=]))/y;
 function tokenize(src) {
@@ -2418,7 +2428,11 @@ addEventListener('keydown', e => {
     if (e.key === 'Escape') e.target.blur();
     return;
   }
-  if (trimClose) { if (e.key === 'Escape') trimClose(); return; }      // Zuschneiden offen
+  if (trimClose) {   // Zuschneiden offen: Esc schliesst, Leertaste spielt ab / stoppt
+    if (e.key === 'Escape') trimClose();
+    else if (e.code === 'Space' && !e.repeat) { e.preventDefault(); if (trimSpace) trimSpace(); }
+    return;
+  }
   if (talkOpen()) return;                                              // Gesprächs-Editor hat eigene Tasten
   if (typeof spriteOpen === 'function' && spriteOpen()) return;       // Figuren-Editor hat eigene Tasten
   if (progOpen()) {   // Programm-Editor offen
@@ -3245,6 +3259,28 @@ function slotWhen(iso) {
   const d = new Date(iso), z = n => String(n).padStart(2, '0');
   return z(d.getDate()) + '.' + z(d.getMonth() + 1) + '.' + d.getFullYear() + ', ' + z(d.getHours()) + ':' + z(d.getMinutes());
 }
+// Namen der Speicherplätze (Platz 1–4), separat gespeichert – auch leere Plätze können benannt werden
+const SLOT_NAMES_KEY = 'misgame-slot-names';
+function slotNames() { try { return JSON.parse(localStorage.getItem(SLOT_NAMES_KEY)) || {}; } catch (e) { return {}; } }
+function slotLabel(i) { return i === 0 ? 'Schnellspeicher' : (slotNames()[i] || 'Platz ' + i); }
+function slotSetName(i, v) {
+  const n = slotNames();
+  if (v) n[i] = v; else delete n[i];
+  try { localStorage.setItem(SLOT_NAMES_KEY, JSON.stringify(n)); } catch (e) {}
+}
+function slotRename(i, nameEl, done) {
+  const inp = el('input', { class: 'slot-input', value: slotNames()[i] || '', placeholder: 'Platz ' + i, maxlength: 40 });
+  let fin = false;
+  const commit = keep => { if (fin) return; fin = true; if (keep) slotSetName(i, inp.value.trim()); done(); };
+  inp.addEventListener('click', e => e.stopPropagation());
+  inp.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); commit(true); }
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); commit(false); }
+  });
+  inp.addEventListener('blur', () => commit(true));
+  nameEl.replaceWith(inp);
+  inp.focus(); inp.select();
+}
 function slotsPage(how) {
   const card = document.querySelector('.menu-card');
   if (!card) return;
@@ -3253,18 +3289,22 @@ function slotsPage(how) {
   list.replaceChildren();
   for (let i = 0; i < SLOT_COUNT; i++) {
     const d = slotRead(i);
-    const label = i === 0 ? 'Schnellspeicher' : 'Platz ' + i;
+    const label = slotLabel(i);
     const info = d ? (d.name || 'Ohne Namen') + (d.at ? ' · ' + slotWhen(d.at) : '') : 'leer';
+    const off = how === 'load' && !d;
+    const name = el('b', { text: label, class: i > 0 ? 'slot-name' : '', title: i > 0 ? 'Namen ändern' : null,
+      onclick: e => { if (i > 0) { e.stopPropagation(); slotRename(i, name, () => slotsPage(how)); } } });
     const row = el('div', { class: 'sv-slot' + (d ? '' : ' empty') + (i === 0 ? ' quick' : '') },
-      el('button', { class: 'slot-main', disabled: how === 'load' && !d,
+      el('div', { class: 'slot-main' + (off ? ' off' : ''), role: 'button',
         onclick: () => {
+          if (off) return;
           if (how === 'load') { slotLoad(i); return; }
-          if (d && i > 0 && !confirm(label + ' überschreiben?')) return;
+          if (d && i > 0 && !confirm('„' + label + '“ überschreiben?')) return;
           if (slotWrite(i)) { sfx('up'); toast(label + ' gespeichert'); slotsPage(how); }
         } },
-        el('b', { text: label }), el('span', { text: info })),
+        name, el('span', { text: info })),
       d && i > 0 ? el('button', { class: 'slot-del', title: 'Speicherplatz löschen', text: '×',
-        onclick: () => { if (confirm(label + ' löschen?')) { localStorage.removeItem(SLOT_PREFIX + i); slotsPage(how); } } }) : el('span', { class: 'slot-del' }));
+        onclick: () => { if (confirm('„' + label + '“ löschen?')) { localStorage.removeItem(SLOT_PREFIX + i); slotSetName(i, ''); slotsPage(how); } } }) : el('span', { class: 'slot-del' }));
     list.append(row);
   }
   list.append(el('div', { class: 'slot-hint', text: 'Der Schnellspeicher wird beim Spielen laufend automatisch gesichert.' }));
