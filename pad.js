@@ -112,12 +112,18 @@ function buildTouch() {
   if (isTouch()) h.classList.add('touch');
   addEventListener('touchstart', () => { h.classList.add('touch'); h.classList.remove('pad'); }, { passive: true });
 
-  // Steuerkreuz: ein Feld, Richtung aus der Fingerposition (auch schräg)
+  // Steuerkreuz: entsteht dort, wo man den Bildschirm drückt (sonst ruht es unten links)
   const cross = el('div', { class: 'tc-cross' },
     ...['up', 'right', 'down', 'left'].map(d => el('span', { class: 'tc-arm tc-' + d })), el('span', { class: 'tc-hub' }));
-  let crossId = null;
+  const R = 78;   // halbe Grösse des Steuerkreuzes
+  let crossId = null, ox = 0, oy = 0;
+  const place = (x, y) => { ox = x; oy = y; cross.style.left = (x - R) + 'px'; cross.style.top = (y - R) + 'px'; cross.style.bottom = 'auto'; };
   const crossMove = ev => {
-    const r = cross.getBoundingClientRect(), x = (ev.clientX - r.left) / r.width - 0.5, y = (ev.clientY - r.top) / r.height - 0.5;
+    let x = ev.clientX - ox, y = ev.clientY - oy;
+    // weit weggezogen: Kreuz folgt dem Finger, damit Richtungswechsel schnell gehen
+    const d = Math.hypot(x, y);
+    if (d > R) { place(ox + x * (1 - R / d), oy + y * (1 - R / d)); x = ev.clientX - ox; y = ev.clientY - oy; }
+    x /= 2 * R; y /= 2 * R;
     const dz = 0.12, on = { ArrowLeft: x < -dz, ArrowRight: x > dz, ArrowUp: y < -dz, ArrowDown: y > dz };
     // fast gerade: nur eine Richtung
     if (Math.abs(x) > Math.abs(y) * 2.2) on.ArrowUp = on.ArrowDown = false;
@@ -125,11 +131,30 @@ function buildTouch() {
     for (const c in on) touchSet(c, on[c]);
     for (const d of ['up', 'down', 'left', 'right']) cross.querySelector('.tc-' + d).classList.toggle('on', on['Arrow' + d[0].toUpperCase() + d.slice(1)]);
   };
-  const crossEnd = () => { crossId = null; for (const c of ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']) touchSet(c, false); cross.querySelectorAll('.on').forEach(e => e.classList.remove('on')); };
-  cross.addEventListener('pointerdown', ev => { ev.preventDefault(); crossId = ev.pointerId; cross.setPointerCapture(ev.pointerId); crossMove(ev); });
-  cross.addEventListener('pointermove', ev => { if (ev.pointerId === crossId) crossMove(ev); });
-  cross.addEventListener('pointerup', crossEnd);
-  cross.addEventListener('pointercancel', crossEnd);
+  const crossEnd = ev => {
+    if (ev.pointerId !== crossId) return;
+    crossId = null; cross.classList.remove('live'); cross.style.left = cross.style.top = cross.style.bottom = '';
+    for (const c of ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']) touchSet(c, false);
+    cross.querySelectorAll('.on').forEach(e => e.classList.remove('on'));
+  };
+  const crossStart = (ev, center) => {
+    if (crossId !== null) return;
+    ev.preventDefault();
+    crossId = ev.pointerId; try { ev.currentTarget.setPointerCapture(ev.pointerId); } catch (e) { /* ohne Capture */ }
+    if (center) place(ev.clientX, ev.clientY);
+    else { const r = cross.getBoundingClientRect(); place(r.left + R, r.top + R); }
+    cross.classList.add('live');
+    crossMove(ev);
+  };
+  for (const t of [cross, canvas]) {
+    t.addEventListener('pointerdown', ev => {
+      if (t === canvas && (ev.pointerType === 'mouse' || mode !== 'play' || dialog || invOpen || menuOpen || areaEdit)) return;
+      crossStart(ev, t === canvas);
+    });
+    t.addEventListener('pointermove', ev => { if (ev.pointerId === crossId) crossMove(ev); });
+    t.addEventListener('pointerup', crossEnd);
+    t.addEventListener('pointercancel', crossEnd);
+  }
 
   const btn = (cls, label, code, title) => {
     const b = el('button', { class: 'tc-btn ' + cls, title, text: label });
