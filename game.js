@@ -3152,7 +3152,7 @@ const HELP = {
 };
 
 /* ------------------------------------------------------------ Esc-Menü */
-const GAME_VERSION = '0.11a';   // Zahl = Version im Verlauf, Buchstabe = Unterversion (nur im Pausenmenü)
+const GAME_VERSION = '0.11b';   // Zahl = Version im Verlauf, Buchstabe = Unterversion (nur im Pausenmenü)
 const CONTACT_MAIL = 'adrian.degonda@gmail.com';
 // Aktualisierungsverlauf (Pausenmenü → Version anklicken), neueste zuerst
 const CHANGELOG = [
