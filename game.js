@@ -1417,14 +1417,14 @@ const TYPE_SPEED = 60;   // Buchstaben pro Sekunde
 function advanceDialog() {
   if (!dialog || dialog.stage === 'wait') return;   // Pause läuft
   if (dialog.stage === 'choice' && dialog.chars >= (dialog.lines[dialog.i] || '').length) { choose(dialog.sel); return; }
-  if (dialog.stage === 'trade') {   // Handel: Leertaste = fertig
+  if (dialog.stage === 'trade') {   // Handel: Leertaste = fertig (gewähltes Angebot: kaufen)
     const l = (dialog.lines[0] || '').length;
-    if (dialog.chars < l) dialog.chars = l; else tradeContinue();
+    if (dialog.chars < l) dialog.chars = l; else if (qSelFire()) return; else tradeContinue();
     return;
   }
   if (dialog.stage === 'quest') {   // weiter nur über die Sachen (erledigte Quest: weiter mit E)
     const l = (dialog.lines[0] || '').length;
-    if (dialog.chars < l) dialog.chars = l; else if (dialog.qDone) questContinue();
+    if (dialog.chars < l) dialog.chars = l; else if (dialog.qDone) questContinue(); else qSelFire(true);
     return;
   }
   if (dialog.stage === 'choice' && dialog.chars < (dialog.lines[dialog.i] || '').length) { dialog.chars = dialog.lines[dialog.i].length; return; }
@@ -2443,6 +2443,8 @@ addEventListener('keydown', e => {
   if (menuOpen) {
     const card = document.querySelector('.menu-card');
     if (e.key === 'Escape' && card && card.dataset.page !== 'main') { e.preventDefault(); menuPage('main'); return; }   // Unterseite: zurück
+    const nav = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[code];
+    if (nav && typeof menuNav === 'function') { e.preventDefault(); menuNav(nav[0], nav[1]); return; }   // Pfeile: Knöpfe wählen
     if (e.key === 'Escape' || code === 'KeyP') { e.preventDefault(); closeMenu(); if (code === 'KeyP' && modOn('edit')) setMode(mode === 'play' ? 'edit' : 'play'); } return;
   }
   if (code === 'Tab' && areaEdit) { e.preventDefault(); return; }
@@ -2465,6 +2467,8 @@ addEventListener('keydown', e => {
     else if (dialog && (dialog.stage === 'quest' || dialog.stage === 'trade')) {
       const idx = '123456789'.indexOf(e.key);
       if (idx >= 0) questKey(idx);
+      const step = { ArrowUp: -1, ArrowLeft: -1, KeyW: -1, KeyA: -1, ArrowDown: 1, ArrowRight: 1, KeyS: 1, KeyD: 1 }[code];
+      if (step) qSelMove(step);   // Pfeile / Kontroller: Angebot bzw. Gegenstand wählen, Enter = nehmen
     }
     else if (!dialog && modOn('inv')) {
       const idx = '12345678'.indexOf(e.key);
@@ -2476,10 +2480,16 @@ addEventListener('keydown', e => {
       else if (!invOpen && interact && (interact.kind === 'robot' || interact.kind === 'animal')) ePress = { o: interact.o, t: 0 };   // kurz oder lang?
       else if (!invOpen) doInteract();
     }
-    else if ((code === 'Space' || code === 'Enter') && dialog) advanceDialog();
+    else if ((code === 'Space' || code === 'Enter') && dialog) {
+      if (dialog.stage === 'trade' && dialog.chars >= (dialog.lines[0] || '').length) tradeContinue();   // Leertaste = fertig, auch wenn etwas gewählt ist
+      else advanceDialog();
+    }
     if (code === 'KeyF' && !e.repeat && !dialog && !invOpen && modOn('inv')) useHand();
     if (code === 'KeyQ' && !e.repeat && !dialog && !invOpen && modOn('inv')) dropHand(e.shiftKey);
-    if (code === 'Escape') { if (dialog) closeDialog(); else if (invOpen) closeInventory(); else openMenu(); }
+    if (code === 'Escape') {
+      if (dialog && dialog.qSel != null && (dialog.stage === 'quest' || dialog.stage === 'trade')) { dialog.qSel = null; qSelApply(); }   // erst Auswahl aufheben
+      else if (dialog) closeDialog(); else if (invOpen) closeInventory(); else openMenu();
+    }
   } else {
     if ((code === 'Delete' || code === 'Backspace') && selRegion) {
       pushUndo(); deleteRegion(selRegion); buildPanel(); scheduleSave();
@@ -3142,7 +3152,7 @@ const HELP = {
 };
 
 /* ------------------------------------------------------------ Esc-Menü */
-const GAME_VERSION = '0.10';
+const GAME_VERSION = '0.11a';   // Zahl = Version im Verlauf, Buchstabe = Unterversion (nur im Pausenmenü)
 const CONTACT_MAIL = 'adrian.degonda@gmail.com';
 // Aktualisierungsverlauf (Pausenmenü → Version anklicken), neueste zuerst
 const CHANGELOG = [
@@ -3153,6 +3163,12 @@ const CHANGELOG = [
     'Verbesserter Editor, um eigene Sprites zu erstellen',
     'Teilen von Welten',
     'Multiplayer',
+  ]],
+  ['0.11', [
+    'Spielen mit Kontroller und auf dem iPad (Touch-Steuerung)',
+    'Speichern und Laden mit 5 Speicherplätzen',
+    'Handel: Kaufen und Verkaufen',
+    'Optimierungen und Fehlerbehebungen',
   ]],
   ['0.10', ['Vorbereitung für Beta-Test']],
   ['0.9', [
@@ -3209,6 +3225,7 @@ const CONTROLS = [
   ['Gespräch', [['Leertaste / E', 'Weiter'], ['1–9 / W S', 'Antwort wählen'], ['Esc', 'Gespräch beenden']]],
   ['Inventar', [['Tab', 'Öffnen / schliessen'], ['1–8', 'Schnellzugriff wählen'], ['Q / Shift+Q', 'Ablegen (einen / alle)'], ['Rechtsklick', 'Fach fixieren'], ['🗑-Feld', 'Ablegen = löschen (5 s)'], ['Shift+Klick', 'Schnell verschieben'], ['F halten', 'Herstellen']]],
   ['Sonstiges', [['Esc', 'Pause (auch im Editor)'], ['P', 'Spielen / Bearbeiten']]],
+  ['Kontroller', [['Stick / Kreuz', 'Laufen, wählen'], ['A', 'Aktion / weiter'], ['B', 'Zurück'], ['X', 'Gegenstand benutzen'], ['Y', 'Inventar'], ['LB / RB', 'Schnellzugriff wechseln'], ['RT', 'Rennen'], ['Start', 'Pause']]],
 ];
 // Tasten als Knöpfe: oben eine, darunter drei (wie auf der Tastatur)
 function capCross([u, l, d, r]) {

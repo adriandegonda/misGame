@@ -116,9 +116,34 @@ function renderQuestDialog() {
     }
   }
   elChoices.append(box);
+  qSelApply();
 }
 // erledigte Quest: mit E / Leertaste weiter im Gespräch
 function questContinue() { const d = dialog; if (d && d.stage === 'quest' && d.qDone) runFrom(gLink(d.g, d.node.id, 'out')); }
+// Auswahl mit Pfeilen / Kontroller in Quest- und Handel-Fenstern (Enter / A nimmt das Gewählte)
+function qSelApply() {
+  const d = dialog;
+  if (!d) return;
+  const btns = [...elChoices.querySelectorAll('.qd-key')].map(k => k.closest('button'));
+  if (d.qSel != null) d.qSel = btns.length ? clamp(d.qSel, 0, btns.length - 1) : null;
+  btns.forEach((b, i) => b && b.classList.toggle('pad-sel', i === d.qSel));
+}
+function qSelMove(step) {
+  const d = dialog;
+  if (!d || !d.qBtns || !d.qBtns.length) return;
+  const n = d.qBtns.length;
+  d.qSel = d.qSel == null ? (step > 0 ? 0 : n - 1) : (d.qSel + step + n) % n;
+  qSelApply();
+}
+// gewähltes Angebot auslösen; force: ohne Auswahl das erste nehmen (Quest)
+function qSelFire(force) {
+  const d = dialog;
+  if (!d || !d.qBtns || !d.qBtns.length) return false;
+  if (d.qSel == null && !force) return false;
+  const f = d.qBtns[d.qSel == null ? 0 : d.qSel];
+  if (f) f();
+  return !!f;
+}
 function questKey(idx) { if (dialog && dialog.chars < (dialog.lines[0] || '').length) return; const f = dialog && dialog.qBtns && dialog.qBtns[idx]; if (f) f(); }
 
 /* ------------------------------------------------------------ Quest-Marker über Personen */
@@ -288,6 +313,7 @@ function renderTradeDialog() {
   sells.forEach(f => offerBtn(f, true));
   if (!d.qBtns.length) box.append(el('div', { class: 'qd-title', text: 'Heute gibt es nichts.' }));
   elChoices.append(box);
+  qSelApply();
 }
 function tradeContinue() { const d = dialog; if (d && d.stage === 'trade') runFrom(gLink(d.g, d.node.id, 'out')); }
 function tradeInspector(n, onChange) {
