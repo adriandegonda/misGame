@@ -128,7 +128,7 @@ const ITEMS = {
 const RECIPES = [
   { out: 'feuer', n: 1, need: { stein: 3, holz: 3 }, station: 'hand', time: 4 },
   { out: 'werkbank', n: 1, need: { holz: 5 }, station: 'hand', time: 5 },
-  { out: 'strauss', n: 1, need: { blume: 3 }, station: 'hand', time: 2 },
+  { out: 'strauss', n: 1, need: { blume: 3 }, station: 'werkbank', time: 2 },
   { out: 'holzaxt', n: 1, need: { holz: 3 }, station: 'werkbank', time: 3 },
   { out: 'truhe', n: 1, need: { holz: 6 }, station: 'werkbank', time: 4 },
   { out: 'steinaxt', n: 1, need: { holz: 2, stein: 3 }, station: 'werkbank', time: 4 },
