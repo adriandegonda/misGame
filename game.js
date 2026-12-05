@@ -3384,7 +3384,7 @@ const HELP = {
 };
 
 /* ------------------------------------------------------------ Esc-Menü */
-const GAME_VERSION = '0.13b';   // Zahl = Version im Verlauf, Buchstabe = Unterversion (nur im Pausenmenü)
+const GAME_VERSION = '0.13c';   // Zahl = Version im Verlauf, Buchstabe = Unterversion (nur im Pausenmenü)
 const TEACHER_PDF = 'docs/misGame-Kommentar-Lehrpersonen.pdf';   // Pausenmenü: über der Versionsnummer
 const CONTACT_MAIL = 'adrian.degonda@gmail.com';
 // Aktualisierungsverlauf (Pausenmenü → Version anklicken), neueste zuerst

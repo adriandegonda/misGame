@@ -35,6 +35,7 @@ addEventListener('DOMContentLoaded', () => {
 /* ---------------------------------------------------------- Kanäle */
 // eingebaute Musik läuft nur noch über ein Radio (radio.js): Stück + Lautstärke 0–1
 let radioSyn = null, radioSynV = 0;
+let musicDuck = 1;   // spricht eine Figur: Musik leiser (radioTick)
 let busMaster = null, busMusic = null, busSfx = null, busVoice = null, musicFilter = null, audioUnlocked = false;
 function buses() {
   const c = audioCtx();
@@ -53,7 +54,7 @@ function applyVolumes() {
   const s = settings(), pr = prefs();
   busMaster.gain.value = pr.sound ? pr.volume : 0;
   // Welt-Einstellung (vom Ersteller) × Gerät (Pausenmenü: Musik / Soundeffekte an/aus + Regler)
-  busMusic.gain.value = pr.music ? 0.3 * pr.musicVol * radioSynV : 0;
+  busMusic.gain.value = pr.music ? 0.3 * pr.musicVol * radioSynV * musicDuck : 0;
   busSfx.gain.value = pr.sfx ? s.sfxVol * 0.55 * pr.sfxVol : 0;
   busVoice.gain.value = s.voiceVol;
 }

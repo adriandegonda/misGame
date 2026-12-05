@@ -178,8 +178,18 @@ async function radioLoad(pl, song) {
   if (!url) { pl.bad = true; return; }
   pl.a.src = url;
 }
+// Figur spricht (Sprachaufnahme oder Text mit Sprech-Geräusch): Musik sofort leiser, danach langsam wieder lauter
+const DUCK = 0.35, DUCK_HOLD = 700;
+let duckUntil = 0;
+function updateDuck() {
+  const typing = dialog && dialog.lines && dialog.stage !== 'wait' && dialog.chars < (dialog.lines[dialog.i] || '').length;
+  if (curSrc || typing) duckUntil = performance.now() + DUCK_HOLD;
+  const target = performance.now() < duckUntil ? DUCK : 1;
+  musicDuck = target < musicDuck ? target : musicDuck + (target - musicDuck) * 0.12;
+}
 function radioTick() {
   if (!audioUnlocked || !actx) return;
+  updateDuck();
   const want = new Map();
   if (mode === 'play' && world && rt && !document.hidden) {
     const p = world.player;
@@ -214,8 +224,8 @@ function radioTick() {
     }
   }
   for (const [id, pl] of radioPlayers) {
-    const w = want.get(id), target = w ? w.v * base : 0;
-    pl.v += (target - pl.v) * 0.25;
+    const w = want.get(id), target = w ? w.v * base * musicDuck : 0;
+    pl.v += (target - pl.v) * (target < pl.v * 0.8 ? 0.7 : 0.25);   // leiser werden: schnell
     if (!w && pl.v < 0.003) { pl.v = 0; if (!pl.a.paused) pl.a.pause(); }
     if (pl.g) pl.g.gain.value = pl.v; else pl.a.volume = clamp(pl.v, 0, 1);
   }
