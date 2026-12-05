@@ -305,10 +305,10 @@ function drawRobotHint(x, y, r, hold) {
   ctx.save();
   ctx.globalAlpha = 0.9;
   // kurz: E ⚙ (öffnen)
-  const sx = tap ? x - 22 : x - 6;
+  const sx = tap ? x - 17 : x - 6;
   drawEKey(sx - 6, y, 12, false); hintIcon('⚙', sx + 7, y);
   // lang: E mit Strich (füllt sich beim Halten) + ▶ / ■
-  if (tap) { drawEKey(x + 10, y, 12, true, hold); hintIcon(tap, x + 25, y); }
+  if (tap) { drawEKey(x + 6, y, 12, true, hold); hintIcon(tap, x + 21, y); }
   ctx.restore();
 }
 // Spieler gibt dem Roboter etwas: Auslöser prüfen
@@ -362,15 +362,56 @@ function updateRobots(dt) {
 }
 
 /* ------------------------------------------------------------ Wegfindung */
-// A* auf dem Kachelraster; Ziel = jede begehbare Kachel, deren Mitte nahe genug am Zielpunkt liegt
+// Hindernisse einmal pro Suche nach Kacheln einsortieren → schnelle Prüfung beliebiger Punkte
+// (auch zwischen zwei Kacheln: Zäune liegen oft genau auf der Kachelgrenze)
+function obstacleGrid(self) {
+  const w = map.w, h = map.h, cells = new Map(), M = 16;
+  for (const o of map.objects) {
+    if (o === self) continue;
+    const cl = colliderOf(o);
+    if (!cl) continue;
+    const [x0, y0, x1, y1] = cl.c ? [cl.c[0] - cl.c[2], cl.c[1] - cl.c[2], cl.c[0] + cl.c[2], cl.c[1] + cl.c[2]] : [cl.r[0], cl.r[1], cl.r[0] + cl.r[2], cl.r[1] + cl.r[3]];
+    for (let ty = Math.max(0, Math.floor((y0 - M) / T)); ty <= Math.min(h - 1, Math.floor((y1 + M) / T)); ty++)
+      for (let tx = Math.max(0, Math.floor((x0 - M) / T)); tx <= Math.min(w - 1, Math.floor((x1 + M) / T)); tx++) {
+        const k = ty * w + tx; let a = cells.get(k); if (!a) cells.set(k, a = []); a.push(cl);
+      }
+  }
+  // frei? Punkt mit Radius rad (≤ 16)
+  return (x, y, rad) => {
+    if (x - rad < 0 || y - rad < 0 || x + rad > w * T || y + rad > h * T) return false;
+    for (let ty = Math.floor((y - rad) / T); ty <= Math.floor((y + rad) / T); ty++)
+      for (let tx = Math.floor((x - rad) / T); tx <= Math.floor((x + rad) / T); tx++) {
+        const t = tileAt(tx, ty);
+        if (t >= 0 && TILES[t].block && circleRect(x, y, rad, tx * T, ty * T, T, T)) return false;
+      }
+    const a = cells.get(Math.floor(y / T) * w + Math.floor(x / T));
+    if (a) for (const cl of a) {
+      if (cl.c) { const dx = x - cl.c[0], dy = y - cl.c[1], rr = rad + cl.c[2]; if (dx * dx + dy * dy < rr * rr) return false; }
+      else if (circleRect(x, y, rad, cl.r[0], cl.r[1], cl.r[2], cl.r[3])) return false;
+    }
+    return true;
+  };
+}
+// A* auf dem Kachelraster; Ziel = jede begehbare Kachel, deren Mitte nahe genug am Zielpunkt liegt.
+// Schritte zwischen Kacheln werden unterwegs geprüft (Zaun auf der Grenze = kein Durchgang). Kein Weg → null
 function findPath(r, gx, gy, near, passFn) {
   const w = map.w, h = map.h, N = w * h;
   const sx = clamp(Math.floor(r.x / T), 0, w - 1), sy = clamp(Math.floor(r.y / T), 0, h - 1), s = sy * w + sx;
+  const free = obstacleGrid(r), RAD = passFn ? 11 : 10;
   const pass = new Int8Array(N).fill(-1);
   const ok = i => {
     if (i === s) return true;
-    if (pass[i] < 0) { const tx = i % w, ty = (i / w) | 0; const cx = (tx + 0.5) * T, cy = (ty + 0.5) * T; pass[i] = (passFn ? passFn(cx, cy) : !blocked(cx, cy, 10, r, true)) ? 1 : 0; }
+    if (pass[i] < 0) {
+      const cx = ((i % w) + 0.5) * T, cy = (((i / w) | 0) + 0.5) * T;
+      pass[i] = free(cx, cy, RAD) && (!passFn || passFn(cx, cy)) ? 1 : 0;
+    }
     return pass[i] === 1;
+  };
+  // Übergang i → j frei? (Punkte auf der Strecke zwischen den Kachelmitten)
+  const step = (i, j) => {
+    const ax = ((i % w) + 0.5) * T, ay = (((i / w) | 0) + 0.5) * T, bx = ((j % w) + 0.5) * T, by = (((j / w) | 0) + 0.5) * T;
+    for (const f of [0.25, 0.5, 0.75]) if (!free(ax + (bx - ax) * f, ay + (by - ay) * f, RAD - 2)) return false;
+    return true;
   };
   const isGoal = i => Math.hypot(((i % w) + 0.5) * T - gx, (((i / w) | 0) + 0.5) * T - gy) <= near;
   const hcost = i => { const dx = Math.abs(((i % w) + 0.5) * T - gx) / T, dy = Math.abs((((i / w) | 0) + 0.5) * T - gy) / T; return Math.max(dx, dy) + 0.414 * Math.min(dx, dy); };
@@ -405,6 +446,7 @@ function findPath(r, gx, gy, near, passFn) {
       const ni = ny * w + nx;
       if (closed[ni] || !ok(ni)) continue;
       if (dx && dy && (!ok(iy * w + nx) || !ok(ny * w + ix))) continue;
+      if (i !== s && !step(i, ni)) continue;   // von der Startkachel aus nicht (Figur steht evtl. nicht in der Mitte)
       const ng = g[i] + (dx && dy ? 1.414 : 1);
       if (ng < g[ni]) { g[ni] = ng; from[ni] = i; push(ni, ng + hcost(ni)); }
     }
@@ -456,17 +498,19 @@ function* robotGoto(r, target, regionId) {
   const g = free ? null : robotArea(r, regionId);
   if (!free && !g) { robotIcon(r, 'error', 4); robotSay(r, 'Kein Bereich gewählt!', 2.5); yield* waitS(1.5); return false; }
   if (g) yield* useEnergy(r, searchCost(g));
+  let noWay = false;   // ein Ziel war da, aber kein Weg dorthin
   for (let attempt = 0; attempt < 4; attempt++) {
     const goal = robotGoal(r, target, g);
     if (!goal) {
-      robotIcon(r, free ? 'error' : 'search');
+      robotIcon(r, free || noWay ? 'error' : 'search');
+      if (noWay) robotSay(r, 'Kein Weg gefunden!', 2.5);
       yield* waitS(1.5);
       return false;
     }
     if (r._icon && r._icon.k === 'search') r._icon = null;
     if (Math.hypot(goal.x - r.x, goal.y - r.y) <= goal.near) return true;
     const path = findPath(r, goal.x, goal.y, goal.near);
-    if (!path) { if (goal.o) goal.o._unreach = time + 20; else break; continue; }
+    if (!path) { noWay = true; if (goal.o) goal.o._unreach = time + 20; else break; continue; }
     let ok = true;
     for (const pt of path) if (!(yield* moveTo(r, pt.x, pt.y))) { ok = false; break; }
     if (ok) {
@@ -477,6 +521,7 @@ function* robotGoto(r, target, regionId) {
     }
   }
   robotIcon(r, 'error');
+  robotSay(r, 'Kein Weg gefunden!', 2.5);
   yield* waitS(1);
   return false;
 }

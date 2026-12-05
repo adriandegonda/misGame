@@ -104,7 +104,7 @@ function harvestCrop(cp) {
     rt.crops.splice(i, 1);
     giveToPlayer({ heu: 2, samen: 1 + (Math.random() < 0.5 ? 1 : 0) }, x, cp.ty * T);
     saveGameSoon();
-  }, { x, y }, 'c' + cp.id);
+  }, { x, y }, 'c' + cp.id, true);
 }
 function drawCrops() {
   const p = world.player;

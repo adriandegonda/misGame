@@ -52,6 +52,17 @@ const ITEMS = {
       poly(c, [2, -6, 12, -6, 12, -9, 5, -8], '#c9c6bf');
     },
   },
+  // Radio: trägt seine Lieder mit (Fach: { item, n: 1, data: { songs, dist, st: { on, i } } })
+  radio: {
+    name: 'Radio', stack: 1, place: 'radio', equip: 'radio', draw(c) {
+      c.strokeStyle = '#4a5263'; c.lineWidth = 1.6; c.lineCap = 'round';
+      c.beginPath(); c.moveTo(6, -5); c.lineTo(11, -14); c.stroke();
+      rrect(c, -13, -6, 26, 17, 4, '#b5543a');
+      rrect(c, -10, -3, 11, 11, 3, '#3b3530');
+      rrect(c, 4, -3, 7, 4, 1.5, '#ffe08a');
+      circle(c, 5.5, 5, 1.8, '#e8dcc0'); circle(c, 9.5, 5, 1.8, '#e8dcc0');
+    },
+  },
   beere: {
     name: 'Rote Beeren', stack: 30, food: true, draw(c) {
       c.strokeStyle = '#4f8a3c'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(0, -12); c.lineTo(0, -6); c.moveTo(0, -9); c.lineTo(6, -12); c.stroke();
@@ -178,6 +189,17 @@ function addItem(k, n) {
   for (let i = 0; i < rt.inv.length && n > 0; i++) if (slotFree(i, k)) { const a = Math.min(n, st); rt.inv[i] = { item: k, n: a }; n -= a; }
   invChanged();
   return n;
+}
+// Gegenstand mit eigenen Daten (z. B. Radio) als Ganzes ablegen: erst Schnellzugriff, dann Inventar
+function putWhole(arr, from, to, s) {
+  for (let j = from; j < to; j++) if (!arr[j] && (arr !== rt.inv || slotFree(j, s.item))) { arr[j] = s; return true; }
+  return false;
+}
+function addStack(s) {
+  if (!s.data) return addItem(s.item, s.n) === 0;
+  const ok = putWhole(rt.inv, 0, INV_SLOTS, s);
+  if (ok) invChanged();
+  return ok;
 }
 function removeItem(k, n) {
   let removed = 0;
@@ -392,8 +414,8 @@ function syncPlaced() {
   if (!world) return;
   for (const m of Object.values(world.maps)) m.objects = m.objects.filter(o => !o._rt);
   for (const e of rt.placed || []) {
-    const m = world.maps[e.map];
-    if (m) m.objects.push({ id: e.id, type: e.type, x: e.x, y: e.y, v: e.v ?? 0.5, _rt: true });
+    const m = world.maps[e.map], { map: _m, ...o } = e;   // Radio: mit Liedern und Hörweite
+    if (m) m.objects.push({ v: 0.5, ...o, _rt: true });
   }
 }
 // Platz vor der Spielfigur für den Gegenstand in der Hand
@@ -403,6 +425,7 @@ function placeTarget() {
   const p = world.player, d = p._dir || { x: 0, y: 1 };
   const tx = Math.floor((p.x + d.x * 42) / T), ty = Math.floor((p.y + d.y * 42 - 4) / T);
   const o = { id: -5, type: h.place, x: (tx + 0.5) * T, y: (ty + 0.75) * T, v: 0.5 };
+  if (typeof radioSnap === 'function') radioSnap(o);   // Radio: auch auf einen Tisch
   return inWorld(o.x, o.y) && canPlace(o) ? o : null;
 }
 function placeHand(o) {
@@ -410,7 +433,13 @@ function placeHand(o) {
   if (!s || !ITEMS[s.item].place) return;
   s.n--; if (!s.n) rt.inv[rt.sel] = null;
   invChanged();
-  rt.placed.push({ id: 1000000 + rt.dropId++, map: viewId, type: o.type, x: o.x, y: o.y });
+  const e = { id: 1000000 + rt.dropId++, map: viewId, type: o.type, x: o.x, y: o.y };
+  if (s.data) {   // Radio: Lieder mitnehmen; aufgestellt ist es zuerst aus
+    e.songs = s.data.songs || []; if (s.data.dist) e.dist = s.data.dist;
+    (rt.radios = rt.radios || {})[e.id] = { on: false, i: (s.data.st && s.data.st.i) || 0 };
+    if (typeof addPuff === 'function') addPuff(o.x, o.y);
+  }
+  rt.placed.push(e);
   sfx('place');
   syncPlaced();
   world.player._swing = 0.25;
@@ -475,18 +504,20 @@ let work = null;   // { t, dur, ax, ay, done, target }
 const GATHER_TIME = { bush: 2, berrybush: 2.5, hay: 2, log: 2.5, pebbles: 1.2, turnip: 1, mushroom: 0.6, flowers: 0.6, item: 0.3 };
 const axePower = () => { const h = handDef(); return h && h.tool === 'axe' ? h.power : 0; };
 // angefangene Arbeit merkt sich ihren Anteil (0–1) pro Ziel in rt.workProg
-function startWork(dur, ax, ay, done, target, key) {
+// small: kleine Sachen (Äpfel, Blumen, Ernte …) – unterbrochen (E los / Laufen) beginnt es beim nächsten Mal von vorne
+function startWork(dur, ax, ay, done, target, key, small) {
   const p = world.player;
   if (target) { const dx = target.x - p.x, dy = target.y - p.y, d = Math.hypot(dx, dy) || 1; p._dir = { x: dx / d, y: dy / d }; }
   key = key || (target && target.id != null ? 'o' + target.id : null);
-  const saved = key && rt.workProg[key];
+  if (small && key) delete rt.workProg[key];
+  const saved = !small && key && rt.workProg[key];
   // Fortschritt erscheint als Strich über dem E – dort, wo vorher der Hinweis stand
   const a = interact && typeof interactAnchor === 'function' ? interactAnchor(interact) : { x: ax, y: ay };
-  work = { t: saved ? Math.min(0.99, saved.f) * dur : 0, dur, ax: a.x, ay: a.y, done, target, key, age: 0 };
+  work = { t: saved ? Math.min(0.99, saved.f) * dur : 0, dur, ax: a.x, ay: a.y, done, target, key, age: 0, small: !!small };
 }
 function pauseWork() {
   if (!work) return;
-  if (work.key && work.t > 0) { rt.workProg[work.key] = { f: work.t / work.dur, ax: work.ax, ay: work.ay, map: viewId }; saveGameSoon(); }
+  if (work.key && work.t > 0 && !work.small) { rt.workProg[work.key] = { f: work.t / work.dur, ax: work.ax, ay: work.ay, map: viewId }; saveGameSoon(); }
   work = null;
   world.player._swing = 0;
 }
@@ -500,7 +531,10 @@ function updateWork(dt, moving) {
   if (!work) return;
   const p = world.player;
   if (moving || dialog) { pauseWork(); return; }                     // Laufen unterbricht – Stand bleibt gespeichert
-  if (!(keys.KeyE || keys.KeyF)) { p._swing = 0; return; }          // nur arbeiten, solange E gedrückt ist
+  if (!(keys.KeyE || keys.KeyF)) {                                  // nur arbeiten, solange E gedrückt ist
+    if (work.small) work = null;                                     // kleine Sachen: losgelassen = abgebrochen
+    p._swing = 0; return;
+  }
   work.t += dt; work.age = (work.age || 0) + dt;
   p._swing = 0.15 + 0.15 * Math.sin(time * 11);                     // Arbeitsbewegung
   // Arbeitsgeräusch im Takt der Bewegung
@@ -537,7 +571,7 @@ function drawWorkBar() {
   if (work && !work.hinted) { const g = Math.min(1, (work.age || 0) / 0.8); bar(work.ax, work.ay + Math.sin(time * 4) * 1, work.t / work.dur, 1, g * g * (3 - 2 * g)); }
 }
 function playerGather(o) {
-  startWork(GATHER_TIME[o.type] ?? 0.6, o.x, boundsOf(o).y - 12, () => { if (canGather(o)) giveToPlayer(takeGather(o), o.x, o.y - 40); }, o);
+  startWork(GATHER_TIME[o.type] ?? 0.6, o.x, boundsOf(o).y - 12, () => { if (canGather(o)) giveToPlayer(takeGather(o), o.x, o.y - 40); }, o, null, true);
 }
 // Bäume: mit leerer Hand sehr langsam, mit Axt schneller
 function playerChop(o) {
@@ -649,6 +683,7 @@ function spawnDrop(item, n, x, y) {
 function dropHand(all) {
   const s = rt.inv[rt.sel];
   if (!s) return;
+  if (s.data) { sfx('error'); return; }   // Radio: nur aufstellen (E), nicht fallen lassen
   const p = world.player, d = p._dir || { x: 0, y: 1 };
   const n = all ? s.n : 1;
   spawnDrop(s.item, n, p.x + d.x * 26, p.y + d.y * 26 + 4);
@@ -748,7 +783,9 @@ function chestSlots(o) {
   return a;
 }
 // Fach → [Liste, Index]
-const slotRef = i => (i === TRASH_I ? [[trash ? trash.stack : null], 0] : i >= CHEST_BASE ? [openChestObj ? chestSlots(openChestObj) : [], i - CHEST_BASE] : [rt.inv, i]);
+const EQUIP_RADIO = 400;   // Ausrüstung: Platz fürs Radio (später: Rüstung …)
+const equipOf = () => rt.equip || (rt.equip = {});
+const slotRef = i => (i === EQUIP_RADIO ? [equipOf(), 'radio'] : i === TRASH_I ? [[trash ? trash.stack : null], 0] : i >= CHEST_BASE ? [openChestObj ? chestSlots(openChestObj) : [], i - CHEST_BASE] : [rt.inv, i]);
 /* ---------- Löschen-Feld: abgelegte Sachen verschwinden nach 5 s (radial ablaufend) oder wenn etwas anderes darauf kommt */
 const TRASH_I = 300, TRASH_TIME = 5000;
 let trash = null;   // { stack, until }
@@ -799,6 +836,12 @@ function buildInvUI() {
   for (let i = 0; i < HOTBAR; i++) hot.append(slotEl(i, true));
   const ts = slotEl(TRASH_I, false); ts.classList.add('trash'); ts.append(el('span', { class: 'trash-ring' }), el('span', { class: 'trash-ico', text: '🗑' }));
   $('invTrash').prepend(ts);
+  // Ausrüstung: Radio (läuft dort als Musik für die ganze Welt) + Knöpfe an/aus, nächstes Lied
+  const eq = $('invEquip'); eq.innerHTML = '';
+  const es = slotEl(EQUIP_RADIO, false); es.classList.add('equip');
+  eq.append(es, el('div', { class: 'eq-ctl' },
+    el('button', { class: 'mini', id: 'eqOn', title: 'Ein / aus', onclick: () => equipRadioToggle() }),
+    el('button', { class: 'mini', id: 'eqNext', title: 'Nächstes Lied', text: '»', onclick: () => equipRadioNext() })));
   const cg = $('chestGrid'); cg.innerHTML = '';
   for (let j = 0; j < CHEST_SLOTS; j++) cg.append(slotEl(CHEST_BASE + j, false));
   $('invClose').addEventListener('click', closeInventory);
@@ -814,12 +857,18 @@ function renderInv() {
     s.classList.toggle('fixed', !!fx);
     if (fx) s.append(el('span', { class: 'pin', text: '📌' }));
     if (fx && !st && ITEMS[fx]) s.append(el('img', { class: 'ghost', src: itemIcon(fx), alt: '' }));
+    if (i === EQUIP_RADIO && !st) s.append(el('img', { class: 'ghost', src: itemIcon('radio'), alt: '' }));
     if (st) {
       s.append(el('img', { src: itemIcon(st.item), alt: '' }));
       if (st.n > 1) s.append(el('span', { class: 'cnt', text: String(st.n) }));
     }
     s.title = st ? ITEMS[st.item].name : '';
     s.classList.toggle('sel', i === rt.sel && i < HOTBAR);
+  }
+  const er = equipOf().radio, eOn = $('eqOn'), eNx = $('eqNext');
+  if (eOn) {
+    const on = er && typeof radioOn === 'function' && radioOn(er.data || {});
+    eOn.textContent = on ? '■' : '▶'; eOn.disabled = !er; eNx.disabled = !er;
   }
   const cur = $('cursorItem');
   cur.innerHTML = '';
@@ -859,10 +908,19 @@ function onSlotDown(i, e) {
   }
   const [A, k] = slotRef(i), s = A[k];
   // fixiertes Fach nimmt nur seinen eigenen Gegenstand an
-  const blocked = item => i < CHEST_BASE && fixedAt(i) && fixedAt(i) !== item;
-  if (e.button === 2 && !cursorStack && i < CHEST_BASE && (s || fixedAt(i))) { showSlotMenu(e.clientX, e.clientY, i); return; }
+  const blocked = item => (i === EQUIP_RADIO ? !(ITEMS[item] && ITEMS[item].equip === 'radio') : i < CHEST_BASE && fixedAt(i) && fixedAt(i) !== item);
+  if (e.button === 2 && !cursorStack && i < CHEST_BASE && (s || fixedAt(i)) && !(s && s.data)) { showSlotMenu(e.clientX, e.clientY, i); return; }
   if (cursorStack && blocked(cursorStack.item)) return;
-  if (e.shiftKey && s && !cursorStack) {
+  if (e.shiftKey && s && !cursorStack && s.data) {
+    // Gegenstand mit Daten (Radio) als Ganzes verschieben
+    A[k] = null;
+    const ok = openChestObj && i >= CHEST_BASE ? putWhole(rt.inv, 0, INV_SLOTS, s)
+      : openChestObj ? putWhole(chestSlots(openChestObj), 0, CHEST_SLOTS, s)
+      : i === EQUIP_RADIO ? putWhole(rt.inv, 0, INV_SLOTS, s)
+      : !equipOf().radio && ITEMS[s.item].equip === 'radio' ? (equipOf().radio = s, true)
+      : putWhole(rt.inv, ...(i < HOTBAR ? [HOTBAR, INV_SLOTS] : [0, HOTBAR]), s);
+    if (!ok) A[k] = s;
+  } else if (e.shiftKey && s && !cursorStack) {
     // Shift: Truhe ↔ Inventar, sonst Schnellzugriff ↔ Inventar
     A[k] = null;
     let n;
@@ -871,8 +929,9 @@ function onSlotDown(i, e) {
     else { const range = i < HOTBAR ? [HOTBAR, INV_SLOTS] : [0, HOTBAR]; n = stackInto(rt.inv, range[0], range[1], s.item, s.n); }
     if (n > 0) A[k] = { item: s.item, n };
   } else if (e.button === 2) {
-    if (!cursorStack && s) { const h = Math.ceil(s.n / 2); cursorStack = { item: s.item, n: h }; s.n -= h; if (!s.n) A[k] = null; }
+    if (!cursorStack && s) { const h = Math.ceil(s.n / 2); cursorStack = { ...s, n: h }; s.n -= h; if (!s.n) A[k] = null; }
     else if (cursorStack && (!s || (s.item === cursorStack.item && s.n < itemStack(s.item)))) {
+      if (cursorStack.data) { if (!s) { A[k] = cursorStack; cursorStack = null; } invChanged(); return; }
       if (s) s.n++; else A[k] = { item: cursorStack.item, n: 1 };
       if (!--cursorStack.n) cursorStack = null;
     }
@@ -906,6 +965,7 @@ function openInventory(station) {
 }
 function closeInventory() {
   if (!invOpen) return;
+  if (cursorStack && cursorStack.data) { if (!addStack(cursorStack) && !equipOf().radio) equipOf().radio = cursorStack; cursorStack = null; }
   if (cursorStack) { const left = addItem(cursorStack.item, cursorStack.n); if (left) spawnDrop(cursorStack.item, left, world.player.x, world.player.y + 12); cursorStack = null; }
   if (openChestObj) sfx('door');
   invOpen = false; craftOpen = false; openChestObj = null;

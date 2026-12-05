@@ -358,11 +358,12 @@ const DEFS = {
       rrect(c, x - 18, y - 45, 36, 22, 4, '#a8794a');
       rrect(c, x - 16, y - 43, 32, 18, 3, '#c79c66');
       c.fillStyle = WOOD_D;
-      if (o.title) {   // Aufschrift auf dem Schild (z. B. „Laden“), sonst Andeutung von Text
-        let fs = 8; c.font = `800 ${fs}px system-ui, sans-serif`;
-        while (fs > 5 && c.measureText(o.title).width > 30) c.font = `800 ${--fs}px system-ui, sans-serif`;
+      if (o.title) {   // Aufschrift auf dem Schild (z. B. „Laden“, bis 2 Zeilen), sonst Andeutung von Text
+        const ls = String(o.title).split('\n').slice(0, 2);
+        let fs = ls.length > 1 ? 8 : 9.5; c.font = `800 ${fs}px system-ui, sans-serif`;
+        while (fs > 4 && Math.max(...ls.map(l => c.measureText(l).width)) > 31) c.font = `800 ${--fs}px system-ui, sans-serif`;
         c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#5a3d22';
-        c.fillText(o.title, x, y - 34);
+        ls.forEach((l, i) => c.fillText(l, x, y - 34 + (i - (ls.length - 1) / 2) * (fs + 1)));
       } else { c.fillRect(x - 11, y - 39, 22, 2); c.fillRect(x - 11, y - 35, 16, 2); c.fillRect(x - 11, y - 31, 19, 2); }
     },
   },
@@ -634,6 +635,7 @@ function makeObj(type, x, y, extra = {}) {
   }
   if (type === 'sign') o.lines = extra.lines || ['Hier steht etwas geschrieben.'];
   if (type === 'house') { o.enter = extra.enter ?? true; o.roomKind = extra.roomKind || 'wohn'; }
+  if (type === 'radio') o.songs = extra.songs || [];
   if (type === 'item') { o.item = extra.item || 'apfel'; o.count = extra.count || 1; }
   if (type === 'animal') {
     o.species = SPECIES[extra.species] ? extra.species : 'kuh';
@@ -847,23 +849,23 @@ function makeRoom(kind, house, parentId) {
       add('plant', 1, 7); add('chest', 9, 7);
       break;
     case 'taverne':
-      add('counter', 2, 4); add('barrel', 1, 3); add('barrel', 4, 3);
+      const bar = add('counter', 2, 4); add('barrel', 1, 3); add('barrel', 4, 3);
       add('fireplace', 8, 3); add('painting', 6, 2);
       add('table', 7, 5); add('chair', 6, 5); add('chair', 8, 5);
       add('table', 7, 7); add('chair', 6, 7); add('chair', 8, 7);
-      add('npc', 2, 3, {
+      bar.owner = add('npc', 2, 3, {
         name: 'Wirtin Hanne', color: '#8e5bd9', hair: '#a33c2a', skin: SKINS[1],
         talk: flowTalk([
           { type: 'say', lines: ['Willkommen in der Taverne!'] },
           { type: 'trade', text: 'Was darf es sein?', offers: [
             { id: 'o1', item: 'saft', n: 1, pay: 'gold', cost: 1 }] },
           { type: 'say', lines: ['Viva! Komm bald wieder.'] }]),
-      });
+      }).id;
       break;
     case 'laden':
       add('shelf', 2, 3); add('shelf', 8, 3); add('plant', 1, 3); add('chest', 9, 4);
-      add('counter', 5, 5); add('barrel', 1, 6); add('barrel', 9, 6);
-      add('npc', 5, 4, {
+      const desk = add('counter', 5, 5); add('barrel', 1, 6); add('barrel', 9, 6);
+      desk.owner = add('npc', 5, 4, {
         name: 'Händler Guido', color: '#e0a03c', hair: '#2b2b2b', skin: SKINS[2],
         talk: flowTalk([
           { type: 'say', lines: ['Willkommen in meinem Laden!'] },
@@ -875,7 +877,7 @@ function makeRoom(kind, house, parentId) {
             { id: 'v1', item: 'gold', n: 1, pay: 'holz', cost: 3 },     // verkaufen: 3 Holz → 1 Gold
             { id: 'v2', item: 'gold', n: 1, pay: 'stein', cost: 3 }] },
           { type: 'say', lines: ['Danke und bis bald!'] }]),
-      });
+      }).id;
       break;
     case 'schmiede':
       add('fireplace', 2, 3); add('anvil', 4, 5); add('barrel', 8, 3); add('barrel', 9, 3); add('chest', 9, 6);
@@ -965,7 +967,7 @@ function demoWorld() {
     add('sign', tx - 1, ty + 1, { title, lines: [line] });   // Schild vor dem Haus, links vom Weg
     hs.roomKind = kind || 'wohn';
     if (kind) ensureRoom(hs);
-    if (kind === 'wohn') world.maps[hs.room].objects.push(makeObj('item', 5.5 * T, 7.75 * T, { item: 'fleisch', count: 2 }));
+    if (kind === 'wohn') world.maps[hs.room].objects.push(makeObj('item', 5.5 * T, 7.75 * T, { item: 'fleisch', count: 2 }), makeObj('clock', 5.5 * T, 3.75 * T));   // Standuhr: Tag ↔ Nacht
     if (ty < 24) for (let y = ty + 1; y < 24; y++) setTile(tx, y, 1);
     else {
       // untere Häuser: Weg von der Tür nach unten und dann zur Hauptstrasse
@@ -976,7 +978,9 @@ function demoWorld() {
   }
   objs.push(makeObj('well', 33 * T, 25.3 * T, { v: 0.5 }));
   for (const [tx, ty] of [[29, 21], [36, 21], [29, 28], [36, 28]]) add('lamp', tx, ty);
-  add('sign', 35, 31, { lines: ['Willkommen in der Beispielwelt!', 'Nordwest: Taverne  ·  Südwest: Laden  ·  Osten: Froschteich', 'Bitte nicht die Blumen zertrampeln.', 'Alles, was du hier siehst, kannst du selber nachbauen.'] });
+  add('sign', 35, 31, { title: 'Herzlich\nwillkommen', lines: ['Willkommen in der Beispielwelt!', 'Nordwest: Taverne  ·  Südwest: Laden  ·  Osten: Froschteich', 'Bitte nicht die Blumen zertrampeln.', 'Alles, was du hier siehst, kannst du selber nachbauen.'] });
+  // Radio beim Schild: Nadal, Roda Mulin (nur in der Nähe) · eingebaute Hintergrundmusik
+  add('radio', 36, 31, { songs: [{ src: 'music/nadal.m4a', name: 'Nadal' }, { src: 'music/roda-mulin.m4a', name: 'Roda Mulin' }, { syn: 'dorf', name: 'Hintergrundmusik' }] });
 
   for (let tx = 14; tx < 20; tx++) { add('fence', tx, 29); if (tx !== 17) add('fence', tx, 35); }
   for (let ty = 30; ty <= 35; ty++) {
@@ -1044,7 +1048,7 @@ function demoWorld() {
 
   // Rohstoffe, Werkbank, Roboter, Bereiche
   add('workbench', 30, 31);
-  for (const [tx, ty] of [[18, 22], [46, 37], [26, 41], [10, 28], [52, 28]]) add('log', tx, ty);
+  for (const [tx, ty] of [[18, 22], [46, 37], [26, 44], [10, 28], [52, 28]]) add('log', tx, ty);
   for (const [tx, ty] of [[14, 27], [51, 26], [36, 39], [22, 19], [57, 33]]) add('pebbles', tx, ty);
   for (const [tx, ty] of [[21, 33], [22, 35], [20, 37], [23, 37]]) add('berrybush', tx, ty);
   for (const [tx, ty] of [[8, 12], [55, 40], [12, 38], [58, 10], [6, 33]]) add('mushroom', tx, ty);
@@ -1053,7 +1057,11 @@ function demoWorld() {
   const teich = makeRegion(38, 16, 55, 21, 'Teichufer');
   teich.color = '#5b8dd9'; wald.color = '#3fa87a';
   map.objects.find(o => o.name === 'Bauer Martin').region = teich.id;
-  add('robot', 31, 33, { name: 'Robo', color: '#8fa3b8', region: wald.id, trigger: 'holz', energy: 60 });
+  // Robo im Gehege (Kacheln 25–29 × 37–41), oben ein Zauntor mit Code 0001
+  for (let tx = 25; tx <= 29; tx++) { if (tx !== 27) add('fence', tx, 37); add('fence', tx, 41); }
+  add('gate', 27, 37, { code: '0001' });
+  for (let ty = 38; ty <= 41; ty++) for (const bx of [25, 30]) objs.push(makeObj('fence', bx * T, (ty + 0.75) * T, { rot: 1 }));
+  add('robot', 27, 39, { name: 'Robo', color: '#8fa3b8', region: wald.id, trigger: 'holz', energy: 60 });
   // Weide mit Tieren und Heu
   const weide = makeRegion(47, 26, 59, 36, 'Weide');
   weide.color = '#e0a03c';
@@ -1074,7 +1082,8 @@ function demoWorld() {
     const dist = Math.hypot((tx - 32) / 1.3, ty - 25);
     const p = clamp((dist - 9) / 14, 0.04, 0.9);
     const inWeide = tx >= weide.x0 && tx <= weide.x1 && ty >= weide.y0 && ty <= weide.y1;
-    if (inVillage || inWeide || r() > p) continue;
+    const inPen = tx >= 24 && tx <= 30 && ty >= 36 && ty <= 42;   // Robos Gehege frei lassen
+    if (inVillage || inWeide || inPen || r() > p) continue;
     const x = (tx + 0.2 + r() * 0.6) * T, y = (ty + 0.4 + r() * 0.5) * T;
     const roll = r();
     const type = roll < 0.45 ? 'tree' : roll < 0.78 ? 'pine' : roll < 0.9 ? 'bush' : 'rock';
@@ -1220,9 +1229,10 @@ function freshRuntime() {
     inv: new Array(33).fill(null), sel: 0,     // Inventar (0–7 Schnellzugriff)
     taken: {}, harvest: {}, chopped: {}, hits: {},
     drops: [], dropId: 1, robots: {},
-    animals: {}, crops: [],
-    workProg: {},
-    placed: [],                                // vom Spieler aufgestellte Sachen (Lagerfeuer, Werkbank)                              // angefangene Arbeiten (Anteil pro Ziel)                    // Tiere (Hunger, Freundschaft), gesäte Felder
+    animals: {}, crops: [],                    // Tiere (Hunger, Freundschaft), gesäte Felder
+    workProg: {},                              // angefangene Arbeiten (Anteil pro Ziel)
+    placed: [],                                // vom Spieler aufgestellte Sachen (Lagerfeuer, Werkbank)
+    radios: {},                                // Radios: an/aus, aktuelles Lied
   };
 }
 let rt = freshRuntime();
@@ -1541,6 +1551,19 @@ function findInteract() {
       // vor der Tür: etwa türbreit und knapp unterhalb der Hauswand
       if (Math.abs(p.x - o.x) < 34 && p.y > o.y - 2 && p.y < o.y + PR + 30 && (p._dir || { y: 1 }).y < -0.5) take(   // nur mit Blick zur Tür (nach oben)
         Math.hypot(p.x - o.x, p.y - o.y - PR) - 8, { kind: 'door', o });
+    } else if (o.type === 'counter' && o.owner != null) {
+      // Tresen mit Besitzer: ansprechen = mit dem Verkäufer sprechen (auch von der anderen Seite); E steht beim Tresen
+      const own = map.objects.find(n => n.id === o.owner && n.type === 'npc');
+      if (own && !isTaken(own) && canTalk(own)) { const d = edgeDistance(o); if (d < TALK_RANGE) take(d, { kind: 'talk', o: own, at: o }); }
+    } else if (o.type === 'gate') {
+      const d = edgeDistance(o);
+      if (d < TALK_RANGE) take(d, { kind: 'gate', o });
+    } else if (o.type === 'clock') {
+      const d = edgeDistance(o);
+      if (d < TALK_RANGE) take(d, { kind: 'clock', o });
+    } else if (o.type === 'radio') {
+      const d = edgeDistance(o);
+      if (d < TALK_RANGE) take(d, { kind: 'radio', o });
     } else if (o.type === 'chest') {
       const d = edgeDistance(o);
       if (d < TALK_RANGE) take(d, { kind: 'chest', o });
@@ -1602,6 +1625,9 @@ function interactIcon(it) {
     case 'place': return handItem();
     case 'pet': return '♥';
     case 'robot': return '⚙';
+    case 'radio': return '♪';
+    case 'clock': return nightLevel() < 0.5 ? '☾' : '☀';
+    case 'gate': return gateOpen(it.o) ? '✕' : it.o.code ? '🔒' : '↔';
   }
   return null;
 }
@@ -1654,8 +1680,8 @@ function hintIcon(icon, x, y, col) {
 function drawHoldHint(x, y, shortIcon, longIcon, hold) {
   ctx.save();
   ctx.globalAlpha = 0.9;
-  const lx = shortIcon ? x + 16 : x;
-  if (shortIcon) { drawEKey(x - 28, y, 12, false); hintIcon(shortIcon, x - 15, y); }
+  const lx = shortIcon ? x + 12 : x;   // zwei Paare: etwas näher beieinander
+  if (shortIcon) { drawEKey(x - 23, y, 12, false); hintIcon(shortIcon, x - 10, y); }
   drawEKey(lx - 6, y, 12, true, hold);
   hintIcon(longIcon, lx + 9, y, '#4c7ac9');
   ctx.restore();
@@ -1677,12 +1703,16 @@ const INTERACT_LABELS = { feed: 'Füttern', pet: 'Streicheln', plant: 'Säen', c
 function interactLabel(it) {
   if (it.kind === 'talk') return '';
   if (it.kind === 'robot') return it.o._gen ? 'Anhalten' : 'Aktivieren';
+  if (it.kind === 'radio') return radioOn(it.o) ? 'Ausschalten' : 'Einschalten';
+  if (it.kind === 'gate') return gateOpen(it.o) ? 'Schliessen' : 'Öffnen';
+  if (it.kind === 'clock') return nightLevel() < 0.5 ? 'Nacht' : 'Tag';
   if (it.kind === 'gather') return ['berrybush', 'turnip', 'flowers', 'mushroom', 'hay', 'bush'].includes(it.o.type) ? 'Ernten' : 'Aufheben';
   return INTERACT_LABELS[it.kind] || '';
 }
 // Position der E-Taste über dem Ziel
 function interactAnchor(it) {
   const p = world.player;
+  if (it.at) return { x: it.at.x, y: boundsOf(it.at).y - 14 };   // über den Tresen angesprochen
   if (it.kind === 'talk' || it.kind === 'robot') return { x: it.o.x, y: it.o.type === 'sign' ? boundsOf(it.o).y - 18 : it.o.y - (it.o.type === 'robot' ? 83 : 52 * charScale(it.o) + 8) };   // vorne auf dem oberen Rand des Namensschilds
   if (it.kind === 'door') return { x: it.o.x, y: it.o.y - 62 };
   if (it.kind === 'animal') return { x: it.o.x, y: animalInfoVisible(it.o) ? infoTop(it.o) - 18 : it.o.y - specOf(it.o).h - 24 };
@@ -1705,6 +1735,8 @@ function doInteract() {
     case 'talk': startConversation(it.o); if (typeof tutEvent === 'function') tutEvent('talk', it.o); break;
     case 'door': enterRoom(it.o); break;
     case 'exit': exitRoom(); break;
+    case 'clock': dayToggle(); sfx('door'); break;
+    case 'gate': gateUse(it.o); break;   // Standuhr: Tag ↔ Nacht
     case 'robot': openProgram(it.o); break;   // Roboter-Fenster: programmieren, aufladen, geben
     case 'craft': openInventory(it.o.type === 'campfire' ? 'feuer' : 'werkbank'); break;
     case 'chest': openChest(it.o); break;
@@ -1744,7 +1776,7 @@ function update(dt) {
       const line = dialog.lines[dialog.i] || '';
       // Text Buchstabe für Buchstabe (schnell); Antworten / Sachen erst danach
       const before = Math.floor(dialog.chars / 3);
-      dialog.chars = Math.min(line.length, dialog.chars + dt * TYPE_SPEED);
+      dialog.chars = dialog.o.type === 'sign' ? line.length : Math.min(line.length, dialog.chars + dt * TYPE_SPEED);   // Schild: Text sofort, ohne Geräusch
       if (Math.floor(dialog.chars / 3) > before && dialog.chars < line.length && !dialog.audio[dialog.i] && settings().talkBlips) sfx('blip');
       elDText.textContent = line.slice(0, Math.floor(dialog.chars));
       // Warten: langsam Punkte – 6 Punkte = ganze Wartezeit
@@ -1781,6 +1813,7 @@ function update(dt) {
       if (o.type === 'npc') updateNpc(o, dt); else if (o.type === 'animal') updateAnimal(o, dt);
     }
     updateRobots(dt);
+    updateDay(dt);
     updatePlayerExtras(dt, !dialog && !invOpen && (ix || iy));
     if (typeof updateIdleTalk === 'function') updateIdleTalk(dt);
     updateVarHud();
@@ -1788,14 +1821,14 @@ function update(dt) {
     // E beim Roboter 1 s halten → starten / stoppen
     if (ePress) {
       if (!interact || interact.o !== ePress.o) ePress = null;
-      else if ((ePress.t += dt) >= 1) { const o = ePress.o; ePress = null; if (o.type === 'robot') robotHold(o); else o._info = 5; }
+      else if ((ePress.t += dt) >= 1) { const o = ePress.o; ePress = null; if (o.type === 'robot') robotHold(o); else if (o.type === 'radio') radioHold(o); else o._info = 5; }
     }
     // In der Nähe: "E" anzeigen – Gespräch / Eintreten erst beim Drücken von E
     interact = dialog ? null : findInteract();
     talkTarget = interact && interact.kind === 'talk' ? interact.o : null;
 
     // Kamera folgt; im Gespräch mit einer Person nah auf beide zoomen
-    const talkO = dialog && dialog.o.type === 'npc' ? dialog.o : null;
+    const talkO = dialog && (dialog.o.type === 'npc' || dialog.o.type === 'sign') ? dialog.o : null;   // Person / Schild: nah heran
     const fx = talkO ? (p.x + talkO.x) / 2 : p.x, fy = talkO ? (p.y + talkO.y) / 2 - 34 : p.y - 24;
     const k = Math.min(1, dt * (talkO ? 4 : 7));
     cam.x += (fx - cam.x) * k;
@@ -2238,6 +2271,7 @@ function render() {
     else DEFS[o.type].draw(ctx, o);
   }
 
+  if (mode === 'play') drawNight(list);          // Tag / Nacht (Namen und Hinweise bleiben gut lesbar)
   if (mode === 'play') drawQuestMarkers(list);   // unter den Namen: das Schild deckt das Zeichen zu, wenn man näher kommt
   // Namen / Sprechblasen-Hinweis
   for (const o of list) {
@@ -2273,13 +2307,14 @@ function render() {
     const a = interactAnchor(interact);
     if (interact.kind === 'place') drawFaded(interact.po, 0.55);   // Vorschau zum Aufstellen
     if (interact.kind === 'robot') drawRobotHint(a.x, a.y + Math.sin(time * 4) * 1, interact.o, ePress ? ePress.t : 0);
+    else if (interact.kind === 'radio') drawRadioHint(a.x, a.y + Math.sin(time * 4) * 1, interact.o, ePress ? ePress.t : 0);
     else if (interact.kind === 'animal') drawHoldHint(a.x, a.y + Math.sin(time * 4) * 1, animalShortIcon(interact.o), 'ℹ', ePress ? ePress.t : 0);
     else if (workHint) { const g = Math.min(1, (work.age || 0) / 0.8); drawKeyHint(a.x, a.y + Math.sin(time * 4) * 1, interactIcon(interact), true, Math.max(0.001, work.t / work.dur), g * g * (3 - 2 * g)); }
     else drawKeyHint(a.x, a.y + Math.sin(time * 4) * 1, interactIcon(interact), HOLD_KINDS.has(interact.kind), HOLD_KINDS.has(interact.kind) ? interactProg(interact) : 0);
   }
   if (mode === 'play' && areaEdit) drawRobotAreas(areaEdit.r, true);
   else if (mode === 'play' && interact && interact.kind === 'robot' && !dialog) drawRobotAreas(interact.o, false);
-  if (mode === 'play') { drawPuffs(); drawEmojis(list); drawRobotIcons(list); drawFishingLine(); drawFloaters(); drawWorkBar(); }
+  if (mode === 'play') { drawPuffs(); drawRadioFx(list); drawEmojis(list); drawRobotIcons(list); drawFishingLine(); drawFloaters(); drawWorkBar(); }
 
   if (mode === 'edit') renderEditOverlay(z);
 }
@@ -2358,7 +2393,7 @@ function shapesOverlap(a, b) {
 function canPlace(o) {
   if (o.type === 'house' && map.kind === 'room') return false;
   for (const other of map.objects) {
-    if (other !== o && other.type === o.type && other.x === o.x && other.y === o.y && (other.rot || 0) === (o.rot || 0)) return false;
+    if (other !== o && !isTaken(other) && other.type === o.type && other.x === o.x && other.y === o.y && (other.rot || 0) === (o.rot || 0)) return false;
   }
   const s = shapeOf(o);
   if (!s) return true;
@@ -2374,7 +2409,7 @@ function canPlace(o) {
   const others = playerHere() ? [...map.objects, world.player] : map.objects;
   for (const other of others) {
     if (other === o) continue;
-    if (o.type === 'fence' && other.type === 'fence') continue;
+    if ((o.type === 'fence' || o.type === 'gate') && (other.type === 'fence' || other.type === 'gate')) continue;
     const os = shapeOf(other);
     if (os && shapesOverlap(s, os)) return false;
   }
@@ -2416,6 +2451,7 @@ function placeAt(wx, wy) {
   const key = `${pos.x},${pos.y}`;
   if (drag && drag.kind === 'place' && drag.key === key) return null;
   const o = makeObj(tool, pos.x, pos.y, tool === 'fence' ? { rot: editRot } : {});
+  radioSnap(o);   // Radio auf einen Tisch
   if (drag) drag.key = key;
   if (!canPlace(o)) { nextId--; return null; }
   map.objects.push(o);
@@ -2505,6 +2541,7 @@ canvas.addEventListener('mousemove', e => {
       nx = pos.x; ny = pos.y;
     }
     o.x = clamp(nx, 0, map.w * T); o.y = clamp(ny, 0, map.h * T);
+    radioSnap(o);
     if (MOBILE.has(o.type)) { o.hx = o.x; o.hy = o.y; }
     drag.invalid = !canPlace(o);
   } else if (drag.kind === 'region') {
@@ -2618,7 +2655,7 @@ addEventListener('keydown', e => {
     if (code === 'KeyE' && !e.repeat) {
       if (dialog) advanceDialog();
       else if (invOpen && openChestObj) closeInventory();   // Truhe mit E wieder schliessen
-      else if (!invOpen && interact && (interact.kind === 'robot' || interact.kind === 'animal')) ePress = { o: interact.o, t: 0 };   // kurz oder lang?
+      else if (!invOpen && interact && (interact.kind === 'robot' || interact.kind === 'animal' || interact.kind === 'radio')) ePress = { o: interact.o, t: 0 };   // kurz oder lang?
       else if (!invOpen) doInteract();
     }
     else if ((code === 'Space' || code === 'Enter') && dialog) {
@@ -2654,7 +2691,7 @@ addEventListener('keyup', e => {
   keys[code] = false;
   if (code === 'KeyE' && ePress) {   // kurz gedrückt
     const o = ePress.o; ePress = null;
-    if (o.type === 'robot') openProgram(o); else animalShort(o);
+    if (o.type === 'robot') openProgram(o); else if (o.type === 'radio') radioToggle(o); else animalShort(o);
   }
 });
 let ePress = null;   // E wird beim Roboter gehalten
@@ -2688,8 +2725,8 @@ const TOOLS = [
   { id: 'erase', label: 'Radierer', cat: null },
   ...TILES.map((t, i) => ({ id: 't' + i, label: t.name, cat: 'boden', tile: i })),
   ...['tree', 'pine', 'bush', 'rock', 'flowers'].map(id => ({ id, cat: 'natur' })),
-  ...['house', 'fence', 'well', 'lamp', 'sign', 'workbench'].map(id => ({ id, cat: 'bauten' })),
-  ...['table', 'chair', 'bed', 'shelf', 'counter', 'barrel', 'chest', 'fireplace', 'rug', 'plant', 'anvil', 'painting', 'strauss'].map(id => ({ id, cat: 'moebel' })),
+  ...['house', 'fence', 'gate', 'well', 'lamp', 'sign', 'workbench'].map(id => ({ id, cat: 'bauten' })),
+  ...['table', 'chair', 'bed', 'shelf', 'counter', 'barrel', 'chest', 'fireplace', 'rug', 'plant', 'anvil', 'painting', 'strauss', 'radio', 'clock'].map(id => ({ id, cat: 'moebel' })),
   ...['log', 'pebbles', 'berrybush', 'turnip', 'mushroom', 'hay', 'item'].map(id => ({ id, cat: 'sammeln' })),
   ...['cow', 'donkey', 'rabbit', 'cat'].map(id => ({ id, cat: 'tiere' })),
   { id: 'npc', label: 'Mann', cat: 'figuren' },
@@ -2886,14 +2923,8 @@ function worldSettingsPanel(part) {
   };
   const check = (label, key) => el('label', { class: 'check' },
     el('input', { type: 'checkbox', checked: s[key], onchange: e => { s[key] = e.target.checked; scheduleSave(); } }), label);
-  const track = el('select', { onchange: e => { s.music = e.target.value; unlockAudio(); applyVolumes(); scheduleSave(); } },
-    Object.entries(TRACKS).map(([k, t]) => el('option', { value: k, text: t.name })));
-  track.value = s.music;
   if (part === 'music') return el('div', { class: 'settings' },
-    el('div', { class: 'set-title', text: 'Hintergrundmusik' }),
-    el('label', { class: 'f' }, 'Stück', track),
-    slider('Lautstärke', 'musicVol'),
-    el('p', { class: 'hint', text: 'Solange dieses Fenster offen ist, läuft die Musik zur Probe. Im Spiel läuft sie immer.' }),
+    el('p', { class: 'hint', text: 'Musik: Stelle ein Radio auf (Möbel → Radio).' }),
     el('div', { class: 'set-title', text: 'Geräusche' }),
     slider('Lautstärke Geräusche', 'sfxVol'),
     el('button', { class: 'btn solid', text: '▶ Probe anhören', style: 'width:100%;margin-bottom:8px', onclick: () => { unlockAudio(); sfx('pickup'); setTimeout(() => sfx('hit'), 350); setTimeout(() => sfx('craft'), 700); } }),
@@ -2906,6 +2937,9 @@ function worldSettingsPanel(part) {
     el('div', { class: 'set-title', text: 'Spiel' }),
     el('label', { class: 'f' }, 'Name des Spiels', nameIn),
     el('p', { class: 'hint', text: 'Steht im Dateinamen beim Export: ' + exportFileName() }),
+    el('div', { class: 'set-title', text: 'Tag und Nacht' }),
+    el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: s.dayNight !== false, onchange: e => { pushUndo(); s.dayNight = e.target.checked; scheduleSave(); } }), 'Tag und Nacht'),
+    el('button', { class: 'btn solid', style: 'width:100%;margin-bottom:8px', text: (rt && nightLevel() >= 0.5 ? '☾ Jetzt Nacht' : '☀ Jetzt Tag') + ' – wechseln', title: 'Im Spiel: mit E bei einer Standuhr (Möbel)', onclick: () => { daySwitchNow(); buildPalette(); } }),
     el('div', { class: 'set-title', text: 'Tutorial' }),
     el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: !!s.tutorial, onchange: e => { pushUndo(); s.tutorial = e.target.checked; scheduleSave(); buildPalette(); } }), 'Tutorial aktiv (Anleitungs-Quests zum Start)'),
     s.tutorial ? el('p', { class: 'hint', text: 'Stand: ' + (typeof tutStatus === 'function' ? tutStatus() : '') }) : null,
@@ -3063,8 +3097,18 @@ function buildPanel(keepScroll) {
     el('p', { class: 'hint', text: 'Im Spiel mit E öffnen. Dort kann man Gegenstände hineinlegen und herausnehmen (gilt erst nach „Spielstand zurücksetzen“ für schon geöffnete Truhen).' }));
   if (s.type === 'workbench') P.append(el('p', { class: 'hint', text: 'Im Spiel mit E öffnen: Hier stellt man Äxte, Angeln und Blumensträusse her.' }));
   if (s.type === 'player') P.append(field('Farbe Kleidung', bindInput(el('input', { type: 'color', value: s.color }), v => { s.color = v; })));
-  if (s.type === 'sign') P.append(field('Aufschrift', textIn(s.title, v => { s.title = v.trim() || undefined; }, { ph: 'z. B. Laden' }), '– steht kurz auf dem Schild'), field('Text', areaIn(s.lines, v => { s.lines = v; }, 5), '– jede Zeile ist eine Sprechblase'));
+  if (s.type === 'sign') P.append(field('Aufschrift', areaIn(s.title ? s.title.split('\n') : [], v => { const t = v.slice(0, 2).map(l => l.trim()).join('\n').trim(); s.title = t || undefined; }, 2, 'z. B. Laden'), '– steht kurz auf dem Schild (bis 2 Zeilen)'), field('Text', areaIn(s.lines, v => { s.lines = v; }, 5), '– jede Zeile ist eine Sprechblase'));
   if (s.type === 'house') P.append(houseEditor(s));
+  if (s.type === 'radio') P.append(radioEditor(s));
+  if (s.type === 'gate') P.append(gateEditor(s));
+  if (s.type === 'counter') {
+    // Besitzer: wer den Tresen anspricht, spricht mit dieser Person
+    const sel = el('select', { onchange: e => { pushUndo(); s.owner = e.target.value ? +e.target.value : undefined; scheduleSave(); } },
+      el('option', { value: '', text: '— niemand' }),
+      map.objects.filter(o => o.type === 'npc').map(o => el('option', { value: String(o.id), text: o.name || 'Person' })));
+    sel.value = s.owner != null ? String(s.owner) : '';
+    P.append(field('Besitzer', sel, '– Tresen ansprechen = mit dieser Person sprechen'));
+  }
 
   const row = el('div', { class: 'row' });
   if (s.type === 'fence') row.append(el('button', { class: 'btn solid', text: '⟳ Drehen (R)', onclick: rotate }));
@@ -3299,7 +3343,8 @@ const HELP = {
 };
 
 /* ------------------------------------------------------------ Esc-Menü */
-const GAME_VERSION = '0.12b';   // Zahl = Version im Verlauf, Buchstabe = Unterversion (nur im Pausenmenü)
+const GAME_VERSION = '0.13';   // Zahl = Version im Verlauf, Buchstabe = Unterversion (nur im Pausenmenü)
+const TEACHER_PDF = 'docs/misGame-Kommentar-Lehrpersonen.pdf';   // Pausenmenü: unter der Versionsnummer
 const CONTACT_MAIL = 'adrian.degonda@gmail.com';
 // Aktualisierungsverlauf (Pausenmenü → Version anklicken), neueste zuerst
 const CHANGELOG = [
@@ -3309,6 +3354,11 @@ const CHANGELOG = [
     'Neue Gebäude und Möbel',
     'Teilen von Welten',
     'Multiplayer',
+  ]],
+  ['0.13', [
+    'Radio mit eigenen Liedern (aufstellen, mitnehmen, als Weltmusik tragen)',
+    'Tag-Nacht-Zyklus mit Standuhr',
+    'Kommentar für Lehrpersonen (PDF zum Herunterladen)',
   ]],
   ['0.12', [
     'Tutorial hinzugefügt',
@@ -3371,7 +3421,7 @@ const MENU_ART = `<svg class="menu-art" viewBox="0 0 760 280" xmlns="http://www.
 // alle Steuerungshinweise (Pausenmenü → „Steuerung“ anklicken)
 const CONTROLS = [
   ['Bewegen', [['WASD / Pfeile', 'Laufen'], ['Shift', 'Rennen']]],
-  ['Aktionen', [['E / Enter', 'Sprechen, öffnen, sammeln'], ['E halten', 'Arbeiten: Bäume, Steine, Ernte'], ['E lang', 'Tier-Info · Roboter starten'], ['F', 'Gegenstand in der Hand benutzen']]],
+  ['Aktionen', [['E / Enter', 'Sprechen, öffnen, sammeln'], ['E halten', 'Arbeiten: Bäume, Steine, Ernte'], ['E lang', 'Tier-Info · Roboter starten · Radio aufnehmen'], ['F', 'Gegenstand in der Hand benutzen']]],
   ['Gespräch', [['Leertaste / E', 'Weiter'], ['1–9 / W S', 'Antwort wählen'], ['Esc', 'Gespräch beenden']]],
   ['Inventar', [['Tab', 'Öffnen / schliessen'], ['1–8', 'Schnellzugriff wählen'], ['Q / Shift+Q', 'Ablegen (einen / alle)'], ['Rechtsklick', 'Fach fixieren'], ['🗑-Feld', 'Ablegen = löschen (5 s)'], ['Shift+Klick', 'Schnell verschieben'], ['W/S · E halten', 'Rezept wählen · herstellen']]],
   ['Sonstiges', [['Esc', 'Pause (auch im Editor)'], ['P', 'Spielen / Bearbeiten']]],
@@ -3530,7 +3580,8 @@ function openMenu() {
               el('button', { class: 'btn solid small', title: 'Leere Welt erstellen (rückgängig möglich)', onclick: () => $('btnNew').click() }, ico('plus'), 'Neue Welt'),
               el('button', { class: 'btn solid small', title: 'Beispielwelt laden (rückgängig möglich)', onclick: () => $('btnDemo').click() }, ico('star'), 'Beispielwelt')),
             el('button', { class: 'btn solid small mp-btn', onclick: () => menuPage('prefs') }, ico('prefs'), 'Einstellungen')),
-          link('Version ' + GAME_VERSION, 'log', 'menu-ver')),
+          link('Version ' + GAME_VERSION, 'log', 'menu-ver'),
+          el('a', { class: 'menu-doc', href: TEACHER_PDF, download: 'misGame-Kommentar-Lehrpersonen.pdf', target: '_blank', title: 'Anleitung für Lehrpersonen als PDF herunterladen' }, '📄 Kommentar für Lehrpersonen')),
         sub('keys', 'Alle Tasten',
           el('div', { class: 'menu-all' }, CONTROLS.map(([title, rows]) => el('div', { class: 'mc-sec' },
             el('div', { class: 'mc-title', text: title }),

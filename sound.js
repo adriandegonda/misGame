@@ -3,7 +3,7 @@
    Musik & Geräusche – alles synthetisch erzeugt (Web Audio), keine Dateien.
    Einstellungen liegen in world.settings und werden mit der Welt gespeichert.
    ========================================================================= */
-const SETTINGS_DEFAULT = { music: 'dorf', musicVol: 0.5, sfxVol: 0.7, voiceVol: 1, steps: true, talkBlips: true };
+const SETTINGS_DEFAULT = { dayNight: true, musicVol: 0.5, sfxVol: 0.7, voiceVol: 1, steps: true, talkBlips: true };
 function settings() {
   if (!world.settings) world.settings = {};
   for (const k in SETTINGS_DEFAULT) if (world.settings[k] === undefined) world.settings[k] = SETTINGS_DEFAULT[k];
@@ -33,6 +33,8 @@ addEventListener('DOMContentLoaded', () => {
 });
 
 /* ---------------------------------------------------------- Kanäle */
+// eingebaute Musik läuft nur noch über ein Radio (radio.js): Stück + Lautstärke 0–1
+let radioSyn = null, radioSynV = 0;
 let busMaster = null, busMusic = null, busSfx = null, busVoice = null, musicFilter = null, audioUnlocked = false;
 function buses() {
   const c = audioCtx();
@@ -51,7 +53,7 @@ function applyVolumes() {
   const s = settings(), pr = prefs();
   busMaster.gain.value = pr.sound ? pr.volume : 0;
   // Welt-Einstellung (vom Ersteller) × Gerät (Pausenmenü: Musik / Soundeffekte an/aus + Regler)
-  busMusic.gain.value = s.music === 'aus' || !pr.music ? 0 : s.musicVol * 0.32 * pr.musicVol;
+  busMusic.gain.value = pr.music ? 0.3 * pr.musicVol * radioSynV : 0;
   busSfx.gain.value = pr.sfx ? s.sfxVol * 0.55 * pr.sfxVol : 0;
   busVoice.gain.value = s.voiceVol;
 }
@@ -126,12 +128,7 @@ const TRACKS = {
   abenteuer: { name: 'Abenteuer', bpm: 118, root: 57, scale: [0, 2, 3, 5, 7, 9, 10], chords: [[0, 3, 7], [-2, 2, 5], [-4, 0, 3], [-5, -1, 2]], pad: 'sawtooth', lead: 'square', density: 0.7 },
 };
 let music = { track: null, step: 0, next: 0 };
-function musicWanted() {
-  const s = settings();
-  if (s.music === 'aus' || !TRACKS[s.music]) return null;
-  const preview = mode === 'edit' && typeof cat !== 'undefined' && cat === 'welt-music' && palOpen;
-  return mode === 'play' || preview ? s.music : null;
-}
+function musicWanted() { return radioSyn && TRACKS[radioSyn] ? radioSyn : null; }
 function musicNote(m, when, dur, type, vol) {
   const c = actx, o = c.createOscillator(), g = c.createGain();
   o.type = type; o.frequency.value = mtof(m);

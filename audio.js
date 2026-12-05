@@ -33,6 +33,12 @@ const AudioStore = (() => {
 const clipRef = v => (!v ? null : typeof v === 'string' ? { id: v, s: 0, e: null } : v);
 let actx = null, curSrc = null, curToken = null;
 const bufCache = new Map();
+// Aufnahme als Datei-URL (für <audio>, z. B. Lieder im Radio)
+const clipUrls = new Map();
+function clipUrl(id) {
+  if (!clipUrls.has(id)) clipUrls.set(id, AudioStore.get(id).then(b => (b ? URL.createObjectURL(b) : null)).catch(() => null));
+  return clipUrls.get(id);
+}
 function audioCtx() { return actx || (actx = new (window.AudioContext || window.webkitAudioContext)()); }
 function clipBuffer(id) {
   if (!bufCache.has(id)) {
@@ -151,6 +157,7 @@ function collectAudioIds(data) {
   const ids = new Set();
   for (const m of Object.values(data.maps || {})) {
     for (const o of m.objects || []) {
+      if (o.type === 'radio') for (const s of o.songs || []) if (s && s.id) ids.add(s.id);   // Lieder im Radio
       for (const n of (o.talk && o.talk.nodes) || []) for (const v of [...Object.values(n.audio || {}), ...Object.values(n.rewardAudio || {})]) ids.add(clipRef(v).id);
     }
   }
