@@ -194,6 +194,8 @@ html.help-open #helpBtn { background: var(--accent); color: #fff; }
 .inv-equip .eq-ctl { display: flex; gap: 4px; }
 .inv-equip .eq-ctl .mini { width: 30px; height: 30px; font-size: 14px; }
 .inv-equip .eq-ctl .mini:disabled { opacity: 0.35; cursor: default; }
+.inv-equip .eq-vol { width: 64px; margin: 0; accent-color: #3f6b35; }
+.inv-equip .eq-vol:disabled { opacity: 0.35; }
 .craft-card { width: 300px; padding: 14px 16px; }
 .craft-card h4 { margin: 0 0 10px; font-size: 16px; }
 .recipe { display: flex; align-items: center; gap: 8px; padding: 8px; border-radius: 10px; background: rgba(0,0,0,0.04); margin-bottom: 6px; }
@@ -1132,5 +1134,18 @@ html.pad .hb-pad { display: flex; flex-direction: column; align-items: center; j
 @keyframes codeShake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-8px); } 75% { transform: translateX(8px); } }
 
 /* Pausenmenü: Kommentar für Lehrpersonen (PDF) */
-.menu-doc { display: block; width: max-content; margin: 6px auto 0; padding: 5px 12px; border-radius: 8px; font-size: 12px; font-weight: 700; color: inherit; text-decoration: none; background: rgba(63,107,53,0.1); }
+.menu-doc { display: block; width: max-content; margin: 18px auto 0; padding: 5px 12px; border-radius: 8px; font-size: 12px; font-weight: 700; color: inherit; text-decoration: none; background: rgba(63,107,53,0.1); }
 .menu-doc:hover { background: rgba(63,107,53,0.18); }
+
+/* Pausenmenü unten: Version · Infos zum Spiel */
+.menu-foot { display: flex; justify-content: center; gap: 4px; margin-top: 12px; }
+.menu-foot .menu-link { margin: 0; font-size: 12px; font-weight: 700; opacity: .55; }
+.menu-foot .menu-link:hover { opacity: .9; }
+.menu-card[data-page="info"] .mv-info { display: block; }
+.menu-info { font-size: 13px; text-align: center; }
+.menu-info .mc-title { margin-top: 10px; }
+.menu-info p { margin: 3px 0; }
+.menu-info a { color: inherit; font-weight: 700; }
+.mv-info { padding-bottom: 10px; }
+.menu-info .info-head { font-size: 15px; font-weight: 900; color: #3f6b35; margin: 18px 0 2px; }
+.qd-item.holding { background-image: linear-gradient(90deg, rgba(63,107,53,0.32) calc(var(--hold, 0) * 100%), transparent 0); border-color: var(--accent); }

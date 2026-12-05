@@ -15,6 +15,7 @@ const NODE_TYPES = {
   set: { label: 'Variable ändern', color: '#3fa87a', icon: '✎' },
   emoji: { label: 'Emoji zeigen', color: '#e0609a', icon: '☺' },
   face: { label: 'Sprites ändern', color: '#b5651d', icon: '🙂' },
+  leave: { label: 'Diskussion verlassen', color: '#868e96', icon: '↩' },
   walk: { label: 'Gehe zu Punkt', color: '#0ca678', icon: '🚶' },
   obj: { label: 'Objekt', color: '#7950f2', icon: '📦' },
   quest: { label: 'Quest', color: '#d9480f', icon: '❗' },
@@ -22,7 +23,7 @@ const NODE_TYPES = {
   end: { label: 'Ende', color: '#8a8f98', icon: '■' },
 };
 // Knoten, die man hinzufügen kann (Werkzeugleiste und Menü beim Ziehen einer Linie ins Leere)
-const ADD_TYPES = ['say', 'choice', 'branch', 'random', 'set', 'wait', 'emoji', 'face', 'walk', 'obj', 'quest', 'trade', 'end'];
+const ADD_TYPES = ['say', 'choice', 'branch', 'random', 'set', 'wait', 'emoji', 'face', 'leave', 'walk', 'obj', 'quest', 'trade', 'end'];
 const CMP_OPS = [['==', 'ist'], ['!=', 'ist nicht'], ['>', 'grösser als'], ['<', 'kleiner als'], ['>=', 'mindestens'], ['<=', 'höchstens']];
 const SET_OPS = [['=', 'setzen auf'], ['+=', 'erhöhen um'], ['-=', 'verringern um']];
 const OP_SYM = { '==': '=', '!=': '≠', '>': '>', '<': '<', '>=': '≥', '<=': '≤' };
@@ -355,6 +356,7 @@ function nodeEl(n) {
   if (n.type === 'wait') body.append(el('div', { class: 'gtext', text: n.min === n.max ? `${n.min} Sekunden` : `${n.min} bis ${n.max} Sekunden` }));
   if (n.type === 'set') body.append(el('div', { class: 'gtext', text: n.actions.length ? n.actions.map(actionText).join('\n') : '(noch nichts)' }));
   if (n.type === 'end') body.append(el('div', { class: 'gmeta', text: 'Gespräch endet hier' }));
+  if (n.type === 'leave') body.append(el('div', { class: 'gmeta', text: 'Fenster schliesst · weiter als Sprechblase' }));
   if (n.type === 'emoji') body.append(el('div', { class: 'gemoji', text: n.emoji || '😊' }));
   if (n.type === 'face') body.append(el('div', { class: 'gtext', text: `Gesicht ${n.f || 1} · Auge ${n.e || 1}` }));
   if (n.type === 'walk') body.append(el('div', { class: 'gtext', text: `zu ${n.tx} / ${n.ty}` }), n.busy ? el('div', { class: 'gmeta', text: 'unterwegs nicht ansprechbar' }) : '');
@@ -870,7 +872,7 @@ function renderInspector() {
     const here = el('button', { class: 'btn solid', text: '📍 wo die Spielfigur steht', title: 'X/Y = Kachel, auf der die Spielfigur gerade steht (im Bearbeitungsmodus hinziehen)', onclick: () => {
       pushUndo(); const p = world.player; n.tx = Math.floor(p.x / T); n.ty = Math.floor(p.y / T); scheduleSave(); renderGraph(); renderInspector();
     } });
-    if (n.type === 'walk') box.append(el('p', { class: 'hint', text: 'Die Person versucht, zum Punkt (Kachel X / Y) zu gehen. Das Gespräch endet dabei. Es geht weiter, sobald sie angekommen ist oder nicht mehr weiterkommt – Texte danach erscheinen als Sprechblase.' }));
+    if (n.type === 'walk') box.append(el('p', { class: 'hint', text: 'Die Person versucht, zum Punkt (Kachel X / Y) zu gehen. Das Gespräch endet dabei (am besten vorher „Diskussion verlassen“ einfügen). Es geht weiter, sobald sie angekommen ist oder nicht mehr weiterkommt – Texte danach erscheinen als Sprechblase.' }));
     else box.append(el('p', { class: 'hint', text: 'Platziert ein Objekt am Punkt (Kachel X / Y) oder löscht das nächste Objekt dieser Art dort – mit einer kleinen Wolke. Gilt für diesen Spielstand.' }),
       el('div', { class: 'idle-row' },
         (() => { const sel = el('select', {}, el('option', { value: 'place', text: 'platzieren', selected: n.act !== 'remove' }), el('option', { value: 'remove', text: 'löschen', selected: n.act === 'remove' })); sel.addEventListener('change', () => { pushUndo(); n.act = sel.value; scheduleSave(); renderGraph(); }); return sel; })(),
@@ -880,6 +882,7 @@ function renderInspector() {
       el('input', { type: 'checkbox', checked: n.busy, onchange: e => { pushUndo(); n.busy = e.target.checked; scheduleSave(); renderGraph(); } }), 'kann während dem Laufen nicht angesprochen werden'));
   }
   if (n.type === 'end') box.append(el('p', { class: 'hint', text: 'Hier endet das Gespräch. (Ein Ausgang ohne Linie beendet es ebenfalls.)' }));
+  if (n.type === 'leave') box.append(el('p', { class: 'hint', text: 'Das Gesprächsfenster schliesst, die Spielfigur kann weitergehen. Die Person macht aber weiter: Texte danach erscheinen als Sprechblase, „Gehe zu Punkt“ und „Objekt“ laufen weiter. Gut vor „Gehe zu Punkt“.' }));
   if (n.type === 'emoji') {
     const custom = el('input', { type: 'text', value: n.emoji || '', placeholder: 'eigenes Emoji', style: 'width:100%' });
     bindInput(custom, v => { n.emoji = v.trim(); renderGraph(); });

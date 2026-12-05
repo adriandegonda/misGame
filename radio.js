@@ -5,7 +5,7 @@
    o.songs = [{ id, name }] (hochgeladen) · [{ src, name }] (Datei beim Spiel, z. B. music/…)
              · [{ syn, name }] (eingebaute Hintergrundmusik, siehe TRACKS in sound.js)
    Die Welt selbst hat keine Hintergrundmusik mehr – die kommt aus dem Radio.
-   Aufgestellt: nur in der Nähe zu hören (o.dist = Hörweite in Feldern)
+   Aufgestellt: nur in der Nähe zu hören (o.dist = Hörweite in Feldern, o.vol = Lautstärke 0–1)
    o.on = false → läuft beim Spielstart noch nicht
    Spiel: kurz E = an/aus · E lange drücken = aufnehmen (kommt ins Inventar, mit seinen Liedern)
    Im Inventar: in der Schnellleiste gewählt → Vorschau zum Aufstellen (danach zuerst aus)
@@ -13,6 +13,7 @@
    Stand: aufgestellt rt.radios[id] = { on, i } · getragen im Gegenstand data.st = { on, i }
    ========================================================================= */
 const radioDist = o => clamp(Number(o.dist) || 7, 2, 30);   // Hörweite in Kacheln („nur in der Nähe“)
+const radioVol = o => clamp(o.vol ?? 1, 0, 1);               // Lautstärke 0–1 (Editor; beim Aufnehmen übernommen)
 // Radio auf Tisch/Theke: steht direkt vor deren Fusspunkt und wird um die Tischhöhe angehoben
 const RADIO_STANDS = { table: { w: 28, lift: 20 }, counter: { w: 46, lift: 33 } };
 function radioStandAt(o, dy0, dy1) {
@@ -89,7 +90,7 @@ function radioNext(o, auto) {
 function radioHold(o) {
   if (!modOn('inv')) { radioNext(o); return; }
   const st = radioSt(o);
-  const stack = { item: 'radio', n: 1, data: { songs: JSON.parse(JSON.stringify(o.songs || [])), st: { on: st.on, i: st.i } } };
+  const stack = { item: 'radio', n: 1, data: { songs: JSON.parse(JSON.stringify(o.songs || [])), st: { on: st.on, i: st.i, vol: radioVol(o) } } };
   if (o.dist) stack.data.dist = o.dist;
   if (!equipOf().radio) {   // noch keins getragen: direkt in die Ausrüstung – das Lied läuft an derselben Stelle weiter
     equipOf().radio = stack;
@@ -186,11 +187,11 @@ function radioTick() {
       if (o.type !== 'radio' || isTaken(o) || !radioOn(o)) continue;
       if (mid !== viewId) continue;   // nur in der Nähe: leiser mit dem Abstand
       let v = clamp(1 - (Math.hypot(p.x - o.x, p.y - o.y) - T) / ((radioDist(o) - 1) * T), 0, 1);
-      v *= v;
+      v *= v * radioVol(o);
       if (v > 0.002) want.set(o.id, { o, v });
     }
     const d = equipRadio();   // getragen: überall
-    if (d && d.st && radioOn(d)) want.set('eq', { o: d, v: 1 });
+    if (d && d.st && radioOn(d)) want.set('eq', { o: d, v: d.st.vol ?? 1 });   // Lautstärke: Regler in der Ausrüstung
   }
   const pr = prefs(), base = pr.music ? 0.9 * pr.musicVol : 0;   // Gerät: Musik an/aus + Regler
   // eingebaute Musik (synthetisch): das lauteste Radio bestimmt Stück und Lautstärke
@@ -273,6 +274,12 @@ function radioEditor(o) {
   dist.addEventListener('pointerdown', () => pushUndo());
   dist.addEventListener('input', () => { o.dist = +dist.value; distLbl.textContent = dist.value + ' Felder'; scheduleSave(); });
   const distF = el('label', { class: 'f' }, 'Hörweite ', distLbl, dist);
+  // Lautstärke (geht beim Aufnehmen mit in den Gegenstand)
+  const volLbl = el('b', { text: Math.round(radioVol(o) * 100) + ' %' });
+  const vol = el('input', { type: 'range', min: '0', max: '1', step: '0.05', value: String(radioVol(o)) });
+  vol.addEventListener('pointerdown', () => pushUndo());
+  vol.addEventListener('input', () => { o.vol = +vol.value; volLbl.textContent = Math.round(o.vol * 100) + ' %'; scheduleSave(); });
+  const volF = el('label', { class: 'f' }, 'Lautstärke ', volLbl, vol);
   return el('div', {},
     el('div', { class: 'sec-title', text: '♪ Lieder' }),
     rows.length ? el('div', { class: 'radio-list' }, rows) : el('p', { class: 'hint', text: 'Noch keine Lieder.' }),
@@ -281,6 +288,7 @@ function radioEditor(o) {
       el('button', { class: 'btn solid', text: '＋ mp3', title: 'Lieder hinzufügen (mp3)', onclick: () => file.click() }),
       synAdd),
     distF,
+    volF,
     checkIn('läuft beim Spielstart', o.on !== false, v => { o.on = v; }),
     el('p', { class: 'hint', text: 'Im Spiel: E = an/aus · E lange drücken = aufnehmen. Im Ausrüstungsplatz getragen, läuft es überall.' }));
 }

@@ -245,10 +245,15 @@ function loadGame() {
 }
 
 /* ------------------------------------------------- Sammelbare Objekte */
+// fester Zufallswert 0–1 je Objekt (aus der Lage) – z. B. Anzahl Erdbeeren, Beeren-Trauben
+const objRand = (o, k = 0) => { const v = Math.sin(o.x * 12.9898 + o.y * 78.233 + k * 37.719) * 43758.5453; return v - Math.floor(v); };
+const strawberries = o => 1 + Math.floor(objRand(o) * 3);   // Erdbeerpflanze: 1–3 Erdbeeren
+const STRAWBERRY_SPOTS = [[-5, -4], [5, -3], [0, -8]];
 const GATHER = { log: { holz: 3 }, pebbles: { stein: 2 }, berrybush: { erdbeere: 3 }, turnip: { ruebe: 1 }, mushroom: { pilz: 1 }, flowers: { blume: 1 } };
 function gatherYield(o) {
   if (o.type === 'bush') return o.v > 0.55 ? { beere: 2 } : null;   // nur Büsche mit roten Beeren
   if (o.type === 'item') return ITEMS[o.item] ? { [o.item]: Math.max(1, o.count | 0) } : null;
+  if (o.type === 'berrybush') return { erdbeere: strawberries(o) };   // so viele, wie man sieht
   return GATHER[o.type] || null;
 }
 // im Spiel ausgeblendet: eingesammelt – oder Roboter, wenn das Modul „Roboter“ aus ist
@@ -299,14 +304,20 @@ Object.assign(DEFS, {
     },
   },
   berrybush: {
-    label: 'Erdbeerstrauch', collider: o => ({ c: [o.x, o.y - 5, 12] }),
-    bounds: o => ({ x: o.x - 20, y: o.y - 28, w: 40, h: 32 }),
-    draw(c, o) {
+    label: 'Erdbeerstrauch', collider: o => ({ c: [o.x, o.y - 4, 11] }),
+    bounds: o => ({ x: o.x - 20, y: o.y - 19, w: 40, h: 23 }),
+    draw(c, o) {   // flache Pflanze mit 1–3 Erdbeeren
       const x = o.x, y = o.y;
-      shadow(c, x, y, 18, 5);
-      circle(c, x - 8, y - 9, 10, '#4d8a3d'); circle(c, x + 8, y - 9, 10, '#4d8a3d'); circle(c, x, y - 15, 11, '#5c9c48');
-      if (!isHarvested(o)) for (const [a, b] of [[-9, -10], [-2, -18], [7, -12], [10, -5], [-4, -5], [3, -8]]) {
-        circle(c, x + a, y + b, 2.6, '#e0383e'); circle(c, x + a - 0.8, y + b - 0.8, 0.8, 'rgba(255,255,255,0.6)');
+      shadow(c, x, y, 17, 4);
+      for (const [a, b, rx, ry, rot, col] of [[-10, -4, 7, 4, -0.4, '#4d8a3d'], [10, -4, 7, 4, 0.4, '#4d8a3d'], [-5, -9, 6.5, 4, -0.2, '#5c9c48'], [5, -9, 6.5, 4, 0.2, '#5c9c48'], [0, -5, 7, 4.5, 0, '#68a852']]) {
+        c.fillStyle = col; c.beginPath(); c.ellipse(x + a, y + b, rx, ry, rot, 0, Math.PI * 2); c.fill();
+      }
+      if (!isHarvested(o)) for (const [a, b] of STRAWBERRY_SPOTS.slice(0, strawberries(o))) {
+        const sx = x + a, sy = y + b;
+        c.fillStyle = '#e0383e'; c.beginPath();
+        c.moveTo(sx - 3.2, sy - 1.5); c.quadraticCurveTo(sx - 3.4, sy + 2.5, sx, sy + 4.5); c.quadraticCurveTo(sx + 3.4, sy + 2.5, sx + 3.2, sy - 1.5); c.quadraticCurveTo(sx, sy - 3, sx - 3.2, sy - 1.5); c.fill();
+        c.fillStyle = '#ffe08a'; c.fillRect(sx - 1.4, sy + 0.4, 0.8, 0.8); c.fillRect(sx + 0.8, sy + 1.2, 0.8, 0.8); c.fillRect(sx - 0.3, sy + 2.6, 0.8, 0.8);
+        c.fillStyle = '#3f7a32'; c.beginPath(); c.ellipse(sx, sy - 2, 3, 1.3, 0, 0, Math.PI * 2); c.fill();
       }
     },
   },
@@ -436,6 +447,7 @@ function placeHand(o) {
   const e = { id: 1000000 + rt.dropId++, map: viewId, type: o.type, x: o.x, y: o.y };
   if (s.data) {   // Radio: Lieder mitnehmen; aufgestellt ist es zuerst aus
     e.songs = s.data.songs || []; if (s.data.dist) e.dist = s.data.dist;
+    if (s.data.st && s.data.st.vol != null) e.vol = s.data.st.vol;   // Lautstärke bleibt beim Wiederaufstellen
     (rt.radios = rt.radios || {})[e.id] = { on: false, i: (s.data.st && s.data.st.i) || 0 };
     if (typeof addPuff === 'function') addPuff(o.x, o.y);
   }
@@ -841,7 +853,9 @@ function buildInvUI() {
   const es = slotEl(EQUIP_RADIO, false); es.classList.add('equip');
   eq.append(es, el('div', { class: 'eq-ctl' },
     el('button', { class: 'mini', id: 'eqOn', title: 'Ein / aus', onclick: () => equipRadioToggle() }),
-    el('button', { class: 'mini', id: 'eqNext', title: 'Nächstes Lied', text: '»', onclick: () => equipRadioNext() })));
+    el('button', { class: 'mini', id: 'eqNext', title: 'Nächstes Lied', text: '»', onclick: () => equipRadioNext() })),
+    el('input', { type: 'range', class: 'eq-vol', id: 'eqVol', min: '0', max: '1', step: '0.05', title: 'Lautstärke',
+      oninput: e => { const d = equipOf().radio && equipOf().radio.data; if (d && d.st) { d.st.vol = +e.target.value; saveGameSoon(); } } }));
   const cg = $('chestGrid'); cg.innerHTML = '';
   for (let j = 0; j < CHEST_SLOTS; j++) cg.append(slotEl(CHEST_BASE + j, false));
   $('invClose').addEventListener('click', closeInventory);
@@ -869,6 +883,8 @@ function renderInv() {
   if (eOn) {
     const on = er && typeof radioOn === 'function' && radioOn(er.data || {});
     eOn.textContent = on ? '■' : '▶'; eOn.disabled = !er; eNx.disabled = !er;
+    const ev = $('eqVol'), st = er && er.data && er.data.st;
+    if (ev) { ev.disabled = !st; ev.value = String(st ? st.vol ?? 1 : 1); }
   }
   const cur = $('cursorItem');
   cur.innerHTML = '';

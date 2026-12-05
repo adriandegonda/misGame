@@ -74,19 +74,19 @@ function updateDay(dt) {
 
 /* ---------- Zeichnen ---------- */
 let nightCv = null;
-// Lichtquellen: [x, y, Radius, Stärke 0–1]
+// Lichtquellen: [x, y, Radius, Stärke 0–1, Höhe (1 = Kreis, kleiner = flach am Boden)]
 function nightLights(list) {
   const L = [];
   for (const o of list) {
     switch (o.type) {
-      case 'lamp': L.push([o.x, o.y - 67, 110, 1]); break;
+      case 'lamp': L.push([o.x, o.y - 6, 105, 1, 0.55], [o.x, o.y - 68, 34, 0.9]); break;   // Lichtkegel am Boden um den Pfahl + Schein oben
       case 'campfire': L.push([o.x, o.y - 12, 120, 1]); break;
       case 'fireplace': L.push([o.x, o.y - 18, 130, 1]); break;
       case 'house':
         if (o.enter) { for (const wx of [o.x - 39, o.x + 37]) L.push([wx, o.y - 40, 34, 0.8]); L.push([o.x, o.y - 18, 30, 0.6]); }
         break;
       case 'radio': if (typeof radioOn === 'function' && radioOn(o)) L.push([o.x, o.y - 14 - radioLift(o), 26, 0.5]); break;
-      case 'player': L.push([o.x, o.y - 22, 70, 0.35]); break;   // man sieht sich selbst noch
+      case 'player': L.push([o.x, o.y - 22, 76, 0.35, 0.82]); break;   // man sieht sich selbst noch
     }
   }
   return L;
@@ -110,10 +110,13 @@ function drawNight(list) {
   // Lichter ausschneiden (weicher Rand)
   c.setTransform(ctx.getTransform());
   c.globalCompositeOperation = 'destination-out';
-  for (const [x, y, r, k] of nightLights(list)) {
-    const g = c.createRadialGradient(x, y, 0, x, y, r);
+  const lights = nightLights(list);
+  for (const [x, y, r, k, sy = 1] of lights) {
+    c.save(); c.translate(x, y); c.scale(1, sy);
+    const g = c.createRadialGradient(0, 0, 0, 0, 0, r);
     g.addColorStop(0, `rgba(0,0,0,${k})`); g.addColorStop(0.5, `rgba(0,0,0,${k * 0.6})`); g.addColorStop(1, 'rgba(0,0,0,0)');
-    c.fillStyle = g; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill();
+    c.fillStyle = g; c.beginPath(); c.arc(0, 0, r, 0, Math.PI * 2); c.fill();
+    c.restore();
   }
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -121,11 +124,13 @@ function drawNight(list) {
   // warmer Schein um die Lichter
   ctx.setTransform(c.getTransform());
   ctx.globalCompositeOperation = 'lighter';
-  for (const [x, y, r, k] of nightLights(list)) {
+  for (const [x, y, r, k, sy = 1] of lights) {
     if (k < 0.6) continue;
-    const g = ctx.createRadialGradient(x, y, 0, x, y, r * 0.7);
+    ctx.save(); ctx.translate(x, y); ctx.scale(1, sy);
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, r * 0.7);
     g.addColorStop(0, `rgba(255,190,90,${0.16 * n * k})`); g.addColorStop(1, 'rgba(255,190,90,0)');
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r * 0.7, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, r * 0.7, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
   }
   ctx.restore();
 }

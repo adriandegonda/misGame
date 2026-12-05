@@ -144,6 +144,33 @@ function qSelFire(force) {
   if (f) f();
   return !!f;
 }
+// Leertaste / Enter / E halten (QUEST_HOLD Sekunden) = gewählten bzw. ersten Gegenstand abgeben oder Belohnung abholen
+const QUEST_HOLD = 2.5;
+const questHoldKeys = () => keys.Space || keys.Enter || keys.KeyE;
+function questHoldStart() {
+  const d = dialog;
+  if (!d || d.stage !== 'quest' || d.qDone || d.qHold || !d.qBtns || !d.qBtns.length) return;
+  d.qHold = { t: 0 };
+}
+function questHoldBtn() {
+  const d = dialog, btns = [...elChoices.querySelectorAll('.qd-key')].map(k => k.closest('button'));
+  return btns[d.qSel == null ? 0 : d.qSel] || null;
+}
+function questHoldUpdate(dt) {
+  const d = dialog;
+  if (!d || !d.qHold) return;
+  const h = d.qHold;
+  if (d.stage !== 'quest' || !questHoldKeys()) {   // losgelassen: abbrechen
+    d.qHold = null;
+    for (const b of elChoices.querySelectorAll('.qd-item.holding')) { b.classList.remove('holding'); b.style.removeProperty('--hold'); }
+    return;
+  }
+  if (h.wait) return;   // ausgelöst: erst loslassen
+  h.t += dt;
+  const b = questHoldBtn();
+  if (b) { b.classList.add('holding'); b.style.setProperty('--hold', String(Math.min(1, h.t / QUEST_HOLD))); }
+  if (h.t >= QUEST_HOLD) { h.wait = true; qSelFire(true); }
+}
 function questKey(idx) { if (dialog && dialog.chars < (dialog.lines[0] || '').length) return; const f = dialog && dialog.qBtns && dialog.qBtns[idx]; if (f) f(); }
 
 /* ------------------------------------------------------------ Quest-Marker über Personen */

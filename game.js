@@ -214,7 +214,16 @@ const DEFS = {
       circle(c, x + 10 * s, y - 11 * s, 12 * s, '#4d8a3d');
       circle(c, x, y - 18 * s, 14 * s, '#5c9c48');
       circle(c, x - 4 * s, y - 22 * s, 7 * s, '#7ab85e');
-      if (o.v > 0.55 && !(typeof isHarvested === 'function' && isHarvested(o))) for (const [a, b] of [[-9, -12], [6, -20], [11, -9]]) circle(c, x + a * s, y + b * s, 2.4, '#d94a4a');
+      // Beerenstrauch: 2–3 kleine Trauben mit je 3–4 Beeren
+      if (o.v > 0.55 && !(typeof isHarvested === 'function' && isHarvested(o))) {
+        const nc = 2 + Math.floor(objRand(o, 1) * 2);
+        [[-9, -12], [6, -20], [11, -9]].slice(0, nc).forEach(([a, b], k) => {
+          const nb = 3 + Math.floor(objRand(o, 2 + k) * 2), cx = x + a * s, cy = y + b * s;
+          for (const [u, w] of [[-1.5, -1], [1.5, -1], [0, 1.4], [3, 1.2]].slice(0, nb)) {
+            circle(c, cx + u, cy + w, 1.7, '#c93a4a'); circle(c, cx + u - 0.5, cy + w - 0.6, 0.55, 'rgba(255,255,255,0.55)');
+          }
+        });
+      }
     },
   },
   rock: {
@@ -978,9 +987,11 @@ function demoWorld() {
   }
   objs.push(makeObj('well', 33 * T, 25.3 * T, { v: 0.5 }));
   for (const [tx, ty] of [[29, 21], [36, 21], [29, 28], [36, 28]]) add('lamp', tx, ty);
-  add('sign', 35, 31, { title: 'Herzlich\nwillkommen', lines: ['Willkommen in der Beispielwelt!', 'Nordwest: Taverne  ·  Südwest: Laden  ·  Osten: Froschteich', 'Bitte nicht die Blumen zertrampeln.', 'Alles, was du hier siehst, kannst du selber nachbauen.'] });
-  // Radio beim Schild: Nadal, Roda Mulin (nur in der Nähe) · eingebaute Hintergrundmusik
-  add('radio', 36, 31, { songs: [{ src: 'music/nadal.m4a', name: 'Nadal' }, { src: 'music/roda-mulin.m4a', name: 'Roda Mulin' }, { syn: 'dorf', name: 'Hintergrundmusik' }] });
+  add('sign', 34, 29, { title: 'Herzlich\nwillkommen', lines: ['Willkommen in der Beispielwelt!', 'Nordwest: Taverne  ·  Südwest: Laden  ·  Osten: Froschteich', 'Bitte nicht die Blumen zertrampeln.', 'Alles, was du hier siehst, kannst du selber nachbauen.'] });
+  // Radio auf einem Tisch beim Schild: Nadal, Roda Mulin (nur in der Nähe) · eingebaute Hintergrundmusik
+  const radioTable = add('table', 36, 31);
+  add('radio', 36, 31, { vol: 0.5, songs: [{ src: 'music/nadal.m4a', name: 'Nadal' }, { src: 'music/roda-mulin.m4a', name: 'Roda Mulin' }, { syn: 'dorf', name: 'Hintergrundmusik' }] }).y = radioTable.y + 1;
+  add('sign', 37, 31, { title: '♫', lines: ['Nimmt deine Musik mit.'] });
 
   for (let tx = 14; tx < 20; tx++) { add('fence', tx, 29); if (tx !== 17) add('fence', tx, 35); }
   for (let ty = 30; ty <= 35; ty++) {
@@ -1034,6 +1045,7 @@ function demoWorld() {
       { id: 'q_luisa', type: 'quest', name: 'Blumenstrauss für Luisa', text: 'Bringst du mir einen Blumenstrauss?', items: [{ item: 'strauss', n: 1 }], reward: [{ item: 'gold', n: 2 }], rewardText: 'Der ist wunderschön! Danke – hier, zwei Goldmünzen.' },
       { type: 'set', actions: [{ v: '$ansehen', op: '+=', val: '1' }] },
       { type: 'say', lines: ['Den stelle ich gleich bei uns vor das Haus.'] },
+      { type: 'leave' },
       { type: 'walk', tx: 27, ty: 31, busy: true },
       { type: 'obj', act: 'place', kind: 'strauss', tx: 26, ty: 31 },
       { type: 'say', lines: ['So, jetzt sehen ihn alle!'] }],
@@ -1057,11 +1069,28 @@ function demoWorld() {
   const teich = makeRegion(38, 16, 55, 21, 'Teichufer');
   teich.color = '#5b8dd9'; wald.color = '#3fa87a';
   map.objects.find(o => o.name === 'Bauer Martin').region = teich.id;
-  // Robo im Gehege (Kacheln 25–29 × 37–41), oben ein Zauntor mit Code 0001
+  // Robo im Gehege (Kacheln 25–29 × 37–41), oben ein Zauntor mit Code 0110 (verrät Lili)
   for (let tx = 25; tx <= 29; tx++) { if (tx !== 27) add('fence', tx, 37); add('fence', tx, 41); }
-  add('gate', 27, 37, { code: '0001' });
+  add('gate', 27, 37, { code: '0110' });
   for (let ty = 38; ty <= 41; ty++) for (const bx of [25, 30]) objs.push(makeObj('fence', bx * T, (ty + 0.75) * T, { rot: 1 }));
   add('robot', 27, 39, { name: 'Robo', color: '#8fa3b8', region: wald.id, trigger: 'holz', energy: 60 });
+  // Lili am Gehege (Strassenseite): staunt über den Roboter, wünscht sich Beerensaft und verrät dafür den Torcode
+  const lili = add('npc', 31, 40, {
+    name: 'Lili', body: 'maedchen', color: '#4fb0a5', hair: '#e2c26a', skin: SKINS[1],
+    talk: flowTalk([
+      { type: 'say', lines: ['Wow, ist das ein cooler Roboter!', 'Ich habe so Durst vom vielen Zuschauen …'] },
+      { id: 'q_lili', type: 'quest', name: 'Beerensaft für Lili', text: 'Kann ich einen Beerensaft haben?', items: [{ item: 'saft', n: 1 }], reward: [{ item: 'gold', n: 3 }], rewardText: 'Mmh, lecker! Danke – hier, drei Goldmünzen.' },
+      { type: 'say', lines: ['Und ich verrate dir noch ein Geheimnis:', 'Mein Papa murmelt im Traum immer wieder dieselbe Zahl: 0110.', 'Ich glaube, das ist der Code für das Tor zum Roboter!'] }],
+      { cond: '@q_lili == 2', lines: ['Weisst du noch? 0110!', 'Das murmelt mein Papa jede Nacht im Traum.'] }),
+  });
+  // „Wenn untätig“: sagt immer wieder etwas über den Roboter
+  {
+    const g = lili.talk, wid = 'lw', rid = 'lr', says = ['Wow, ist das ein cooler Roboter!', 'Ich wünschte, ich könnte mit dem Roboter spielen.', 'Ob der Roboter wohl Holz sammeln kann?'];
+    g.nodes.push({ id: 'idle', type: 'idle', x: 40, y: 480 }, { id: wid, type: 'wait', x: 330, y: 480, min: 6, max: 14 },
+      { id: rid, type: 'random', x: 620, y: 480, ways: says.map((_, i) => ({ id: 'lw' + i, w: 1 })) });
+    g.links.push({ from: 'idle', port: 'out', to: wid }, { from: wid, port: 'out', to: rid });
+    says.forEach((t, i) => { g.nodes.push({ id: 'ls' + i, type: 'say', x: 910, y: 400 + i * 120, lines: [t] }); g.links.push({ from: rid, port: 'way:lw' + i, to: 'ls' + i }); });
+  }
   // Weide mit Tieren und Heu
   const weide = makeRegion(47, 26, 59, 36, 'Weide');
   weide.color = '#e0a03c';
@@ -1090,7 +1119,7 @@ function demoWorld() {
     if (!free(x, y, type === 'tree' || type === 'pine' ? 44 : 34)) continue;
     objs.push(makeObj(type, x, y, { v: r() }));
   }
-  world.player = { type: 'player', id: 0, map: 'main', x: 33 * T, y: 29.6 * T, color: '#3f6fd9', hair: '#3b2a20', skin: SKINS[0] };
+  world.player = { type: 'player', id: 0, map: 'main', x: 33 * T, y: 28.6 * T, color: '#3f6fd9', hair: '#3b2a20', skin: SKINS[0] };
   world.name = 'Beispielwelt';
   world.settings = { tutorial: true };   // Beispielwelt: Tutorial an
   // Weltvariable „Ansehen im Dorf“: steigt, wenn man hilft – wird oben im Spiel angezeigt
@@ -1389,6 +1418,11 @@ function runFrom(id) {
     if (n.type === 'emoji') { showEmoji(o, n.emoji || '😊'); id = gLink(g, n.id, 'out'); continue; }
     if (n.type === 'face') { setFace(o, n); id = gLink(g, n.id, 'out'); continue; }
     if (n.type === 'obj') { runObjNode(o, n); id = gLink(g, n.id, 'out'); continue; }
+    if (n.type === 'leave') {   // Block „Diskussion verlassen“: Fenster zu, der Ablauf läuft als Sprechblasen weiter
+      closeDialog();
+      o._idleRun = { id: gLink(g, n.id, 'out'), t: 0 };
+      return;
+    }
     if (n.type === 'walk') {   // Gespräch endet, die Person geht los; danach läuft der Ablauf als Sprechblasen weiter
       closeDialog();
       o._idleRun = { id: n.id, t: 0 };
@@ -1490,8 +1524,14 @@ function renderChoices() {
   });
 }
 const TYPE_SPEED = 60;   // Buchstaben pro Sekunde
-function advanceDialog() {
+// click = Mausklick neben die Knöpfe: bei Quest und Handel nur den Text fertig zeigen (abgeben / abholen / kaufen nur über die Knöpfe)
+function advanceDialog(click) {
   if (!dialog || dialog.stage === 'wait') return;   // Pause läuft
+  if (click && ((dialog.stage === 'quest' && !dialog.qDone) || dialog.stage === 'trade')) {
+    const l = (dialog.lines[0] || '').length;
+    if (dialog.chars < l) dialog.chars = l; else if (dialog.stage === 'trade') tradeContinue();
+    return;
+  }
   if (dialog.stage === 'choice' && dialog.chars >= (dialog.lines[dialog.i] || '').length) { choose(dialog.sel); return; }
   if (dialog.stage === 'trade') {   // Handel: Leertaste = fertig (gewähltes Angebot: kaufen)
     const l = (dialog.lines[0] || '').length;
@@ -1500,7 +1540,7 @@ function advanceDialog() {
   }
   if (dialog.stage === 'quest') {   // weiter nur über die Sachen (erledigte Quest: weiter mit E)
     const l = (dialog.lines[0] || '').length;
-    if (dialog.chars < l) dialog.chars = l; else if (dialog.qDone) questContinue(); else qSelFire(true);
+    if (dialog.chars < l) dialog.chars = l; else if (dialog.qDone) questContinue(); else questHoldStart();   // abgeben / abholen: Taste halten
     return;
   }
   if (dialog.stage === 'choice' && dialog.chars < (dialog.lines[dialog.i] || '').length) { dialog.chars = dialog.lines[dialog.i].length; return; }
@@ -1761,6 +1801,7 @@ function markCool() { interact = null; talkTarget = null; }
 function update(dt) {
   const p = world.player;
   frameDt = dt;
+  questHoldUpdate(dt);
   const ix = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
   const iy = (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0);
 
@@ -1786,7 +1827,7 @@ function update(dt) {
       const done = dialog.stage !== 'choice' && dialog.stage !== 'wait' && typed && !(dialog.stage === 'quest' && !dialog.qDone);
       elDHint.style.visibility = done || (dialog.stage === 'quest' && typed) ? 'visible' : 'hidden';
       const more = dialog.i < dialog.lines.length - 1 || ((dialog.stage === 'lines' || dialog.stage === 'quest' || dialog.stage === 'trade') && dialog.node && gLink(dialog.g, dialog.node.id, 'out'));
-      elDHint.textContent = dialog.stage === 'quest' && !dialog.qDone ? 'Esc = später' : more ? 'Leertaste ▶' : 'Leertaste ✕';
+      elDHint.textContent = dialog.stage === 'quest' && !dialog.qDone ? (dialog.qPhase === 'reward' ? 'Leertaste halten = abholen · Esc = später' : 'Leertaste halten = abgeben · Esc = später') : more ? 'Leertaste ▶' : 'Leertaste ✕';
     } else if (invOpen || p._fish || (typeof tutBlocking === 'function' && tutBlocking())) {
       // Inventar offen / beim Angeln / Tutorial-Fenster: nicht laufen
     } else if (ix || iy) {
@@ -2471,7 +2512,7 @@ canvas.addEventListener('mousedown', e => {
   updateMouse(e);
   if (mode === 'play') {
     if (areaEdit) { if (e.button === 0) areaMouse('down', mouse.wx, mouse.wy); else if (e.button === 2) cancelAreaDraw(); return; }
-    if (dialog) { if (e.button === 0 && dialog.stage !== 'choice') advanceDialog(); }
+    if (dialog) { if (e.button === 0 && dialog.stage !== 'choice') advanceDialog(true); }
     else if (e.button === 0 && !invOpen) {
     }
     return;
@@ -2658,7 +2699,7 @@ addEventListener('keydown', e => {
       else if (!invOpen && interact && (interact.kind === 'robot' || interact.kind === 'animal' || interact.kind === 'radio')) ePress = { o: interact.o, t: 0 };   // kurz oder lang?
       else if (!invOpen) doInteract();
     }
-    else if ((code === 'Space' || code === 'Enter') && dialog) {
+    else if ((code === 'Space' || code === 'Enter') && dialog && !e.repeat) {   // gehalten: nicht wiederholen (Quest: halten = abgeben)
       if (dialog.stage === 'trade' && dialog.chars >= (dialog.lines[0] || '').length) tradeContinue();   // Leertaste = fertig, auch wenn etwas gewählt ist
       else advanceDialog();
     }
@@ -3088,7 +3129,7 @@ function buildPanel(keepScroll) {
     );
   }
   if (GATHER[s.type]) {
-    const y = GATHER[s.type];
+    const y = gatherYield(s);
     P.append(el('p', { class: 'hint', text: 'Im Spiel mit E einsammeln: ' + Object.entries(y).map(([k, n]) => `${n} × ${ITEMS[k].name}`).join(', ') + (REGROW[s.type] ? ' (wächst nach)' : '') }));
   }
   if (s.type === 'chest') P.append(
@@ -3343,8 +3384,8 @@ const HELP = {
 };
 
 /* ------------------------------------------------------------ Esc-Menü */
-const GAME_VERSION = '0.13';   // Zahl = Version im Verlauf, Buchstabe = Unterversion (nur im Pausenmenü)
-const TEACHER_PDF = 'docs/misGame-Kommentar-Lehrpersonen.pdf';   // Pausenmenü: unter der Versionsnummer
+const GAME_VERSION = '0.13b';   // Zahl = Version im Verlauf, Buchstabe = Unterversion (nur im Pausenmenü)
+const TEACHER_PDF = 'docs/misGame-Kommentar-Lehrpersonen.pdf';   // Pausenmenü: über der Versionsnummer
 const CONTACT_MAIL = 'adrian.degonda@gmail.com';
 // Aktualisierungsverlauf (Pausenmenü → Version anklicken), neueste zuerst
 const CHANGELOG = [
@@ -3580,8 +3621,8 @@ function openMenu() {
               el('button', { class: 'btn solid small', title: 'Leere Welt erstellen (rückgängig möglich)', onclick: () => $('btnNew').click() }, ico('plus'), 'Neue Welt'),
               el('button', { class: 'btn solid small', title: 'Beispielwelt laden (rückgängig möglich)', onclick: () => $('btnDemo').click() }, ico('star'), 'Beispielwelt')),
             el('button', { class: 'btn solid small mp-btn', onclick: () => menuPage('prefs') }, ico('prefs'), 'Einstellungen')),
-          link('Version ' + GAME_VERSION, 'log', 'menu-ver'),
-          el('a', { class: 'menu-doc', href: TEACHER_PDF, download: 'misGame-Kommentar-Lehrpersonen.pdf', target: '_blank', title: 'Anleitung für Lehrpersonen als PDF herunterladen' }, '📄 Kommentar für Lehrpersonen')),
+          el('a', { class: 'menu-doc', href: TEACHER_PDF, download: 'misGame-Kommentar-Lehrpersonen.pdf', target: '_blank', title: 'Anleitung für Lehrpersonen als PDF herunterladen' }, 'Kommentar für Lehrpersonen'),
+          el('div', { class: 'menu-foot' }, link('Version ' + GAME_VERSION, 'log'), link('Infos zum Spiel', 'info'))),
         sub('keys', 'Alle Tasten',
           el('div', { class: 'menu-all' }, CONTROLS.map(([title, rows]) => el('div', { class: 'mc-sec' },
             el('div', { class: 'mc-title', text: title }),
@@ -3589,6 +3630,16 @@ function openMenu() {
         sub('prefs', 'Einstellungen', menuPrefs()),
         sub('share', 'Teilen', sharePage()),
         sub('slots', '', el('div', { class: 'slot-list' })),
+        sub('info', 'Infos zum Spiel',
+          el('div', { class: 'menu-info' },
+            el('div', { class: 'mc-title', text: 'Entwicklung' }),
+            el('p', {}, 'Adrian Degonda (', el('a', { href: 'mailto:' + CONTACT_MAIL, text: CONTACT_MAIL }), ')'),
+            el('div', { class: 'info-head', text: 'Beispielwelt' }),
+            el('div', { class: 'mc-title', text: 'Musik' }),
+            el('p', { text: 'Nadal (Gion Andrea Casanova, arr. Michael Cadruvi)' }),
+            el('p', { text: 'Roda Mulin (Jetz singe mer eis)' }),
+            el('div', { class: 'mc-title', text: 'Stimmen' }),
+            el('p', { text: 'Valentina und Luisa' }))),
         sub('log', 'Version ' + GAME_VERSION,
           el('div', { class: 'menu-log' },
             CHANGELOG.map(([v, items]) => el('div', { class: 'log-sec' },
