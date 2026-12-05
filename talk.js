@@ -14,10 +14,15 @@ const NODE_TYPES = {
   branch: { label: 'Bedingung', color: '#f08c00', icon: '⑂' },
   set: { label: 'Variable ändern', color: '#3fa87a', icon: '✎' },
   emoji: { label: 'Emoji zeigen', color: '#e0609a', icon: '☺' },
+  face: { label: 'Sprites ändern', color: '#b5651d', icon: '🙂' },
+  walk: { label: 'Gehe zu Punkt', color: '#0ca678', icon: '🚶' },
+  obj: { label: 'Objekt', color: '#7950f2', icon: '📦' },
   quest: { label: 'Quest', color: '#d9480f', icon: '❗' },
   trade: { label: 'Handel', color: '#2b8a3e', icon: '⚖' },
   end: { label: 'Ende', color: '#8a8f98', icon: '■' },
 };
+// Knoten, die man hinzufügen kann (Werkzeugleiste und Menü beim Ziehen einer Linie ins Leere)
+const ADD_TYPES = ['say', 'choice', 'branch', 'random', 'set', 'wait', 'emoji', 'face', 'walk', 'obj', 'quest', 'trade', 'end'];
 const CMP_OPS = [['==', 'ist'], ['!=', 'ist nicht'], ['>', 'grösser als'], ['<', 'kleiner als'], ['>=', 'mindestens'], ['<=', 'höchstens']];
 const SET_OPS = [['=', 'setzen auf'], ['+=', 'erhöhen um'], ['-=', 'verringern um']];
 const OP_SYM = { '==': '=', '!=': '≠', '>': '>', '<': '<', '>=': '≥', '<=': '≤' };
@@ -49,6 +54,10 @@ function normalizeTalk(t) {
     if (n.type === 'trade') n.offers = (n.offers || []).filter(f => f && f.id);
     if (n.type === 'random') { n.ways = (n.ways || []).filter(w => w && w.id); if (!n.ways.length) n.ways = [{ id: gid(), w: 50 }, { id: gid(), w: 50 }]; }
     if (n.type === 'wait') { n.min = Math.max(0, +n.min || 0); n.max = Math.max(n.min, +n.max || 0); if (!n.max) { n.min = 10; n.max = 30; } }
+    if (n.type === 'face') { n.f = Math.max(1, Math.round(+n.f || 1)); n.e = Math.max(1, Math.round(+n.e || 1)); }
+    if (n.type === 'walk' || n.type === 'obj') { n.tx = Math.round(+n.tx || 0); n.ty = Math.round(+n.ty || 0); }
+    if (n.type === 'walk') n.busy = !!n.busy;
+    if (n.type === 'obj') { n.act = n.act === 'remove' ? 'remove' : 'place'; if (!DEFS[n.kind]) n.kind = 'strauss'; }
     n.x = n.x || 0; n.y = n.y || 0;
   }
   t.links = (t.links || []).filter(l => t.nodes.some(n => n.id === l.from) && t.nodes.some(n => n.id === l.to));
@@ -282,7 +291,7 @@ function buildTalkTools() {
   const box = $('gTools');
   box.innerHTML = '';
   box.append(el('div', { class: 'gt-title', text: 'Knoten hinzufügen' }));
-  for (const t of ['say', 'choice', 'branch', 'random', 'set', 'wait', 'emoji', 'quest', 'trade', 'end']) {
+  for (const t of ADD_TYPES) {
     const d = NODE_TYPES[t];
     const b = el('button', { class: 'gt-btn', onclick: () => { const v = gEd.g.view, c = $('gCanvas'); addNode(t, (-v.x + c.clientWidth / 2 - 110) / v.z, (-v.y + c.clientHeight / 2 - 40) / v.z); } },
       el('i', { text: d.icon }), d.label);
@@ -347,6 +356,9 @@ function nodeEl(n) {
   if (n.type === 'set') body.append(el('div', { class: 'gtext', text: n.actions.length ? n.actions.map(actionText).join('\n') : '(noch nichts)' }));
   if (n.type === 'end') body.append(el('div', { class: 'gmeta', text: 'Gespräch endet hier' }));
   if (n.type === 'emoji') body.append(el('div', { class: 'gemoji', text: n.emoji || '😊' }));
+  if (n.type === 'face') body.append(el('div', { class: 'gtext', text: `Gesicht ${n.f || 1} · Auge ${n.e || 1}` }));
+  if (n.type === 'walk') body.append(el('div', { class: 'gtext', text: `zu ${n.tx} / ${n.ty}` }), n.busy ? el('div', { class: 'gmeta', text: 'unterwegs nicht ansprechbar' }) : '');
+  if (n.type === 'obj') body.append(el('div', { class: 'gtext', text: `${n.act === 'remove' ? 'lösche' : 'platziere'} ${objKindLabel(n.kind)}\nbei ${n.tx} / ${n.ty}` }));
   if (n.type === 'quest') {
     if (n.name) body.append(el('div', { class: 'gmeta', text: n.name }));
     body.append(el('div', { class: 'gtext', text: '„' + (n.text || 'Kannst du mir das bringen?') + '“' }));
@@ -488,6 +500,10 @@ function addNode(type, x, y, linkFrom) {
   if (type === 'branch') n.cases = [{ id: gid(), cond: [{ v: defaultVar(gEd.o), op: '==', val: '0' }] }];
   if (type === 'set') n.actions = [{ v: defaultVar(gEd.o), op: '=', val: '1' }];
   if (type === 'emoji') n.emoji = '😊';
+  if (type === 'face') { n.f = 1; n.e = 1; }
+  if (type === 'walk' || type === 'obj') { const o = gEd.o; n.tx = Math.floor(o.x / T); n.ty = Math.floor(o.y / T); }
+  if (type === 'walk') n.busy = false;
+  if (type === 'obj') { n.act = 'place'; n.kind = 'strauss'; }
   if (type === 'wait') { n.min = 10; n.max = 30; }
   if (type === 'random') n.ways = [{ id: gid(), w: 50 }, { id: gid(), w: 50 }];
   if (type === 'trade') { n.text = 'Was darf es sein?'; n.offers = [{ id: gid(), item: ITEMS.apfel ? 'apfel' : Object.keys(ITEMS)[0], n: 1, pay: ITEMS.gold ? 'gold' : Object.keys(ITEMS)[0], cost: 2 }]; }
@@ -556,7 +572,7 @@ function showAddMenu(cx, cy, wx, wy, linkFrom) {
   hideAddMenu();
   const c = $('gCanvas'), r = c.getBoundingClientRect();
   const menu = el('div', { class: 'gmenu', id: 'gMenu' }, el('div', { class: 'gt-title', text: 'Neuer Knoten' }),
-    ['say', 'choice', 'branch', 'random', 'set', 'wait', 'emoji', 'quest', 'trade', 'end'].map(t => {
+    ADD_TYPES.map(t => {
       const b = el('button', { class: 'gt-btn', onclick: () => { hideAddMenu(); addNode(t, wx, wy - 20, linkFrom); } }, el('i', { text: NODE_TYPES[t].icon }), NODE_TYPES[t].label);
       b.style.setProperty('--c', NODE_TYPES[t].color);
       return b;
@@ -834,6 +850,35 @@ function renderInspector() {
     box.append(el('p', { class: 'hint', text: 'Wartet eine zufällige Zeit zwischen den beiden Werten (gleiche Zahl = genau so lange), dann geht es weiter.' }),
       el('div', { class: 'idle-row' }, num('min', 'zwischen'), num('max', 'und'), el('span', { text: 'Sekunden' })));
   }
+  if (n.type === 'face') {
+    const sp = typeof getSprite === 'function' ? getSprite(o.sprite) : null;
+    const max = k => (sp && sp.parts ? varCount(sp, k) : 1);
+    const num = (key, part, label) => {
+      const i = el('input', { type: 'number', class: 'val qnum', min: '1', max: String(max(part)), step: '1', value: String(n[key] || 1) });
+      bindInput(i, v => { n[key] = Math.max(1, Math.round(+v || 1)); renderGraph(); });
+      return el('label', { class: 'idle-num' }, label, i, el('span', { class: 'hint', text: `(${max(part)} vorhanden)` }));
+    };
+    box.append(el('p', { class: 'hint', text: 'Wechselt Gesicht und Augen der Person (z. B. verärgert). Die Varianten zeichnet man im Spriteset-Editor (Spriteverfahren 1) bei „Kopf vorne“ und „Auge“. 1 = normal. Gilt, bis ein anderer Gesicht-Block es ändert.' }),
+      el('div', { class: 'idle-row' }, num('f', 'headF', 'Gesicht'), num('e', 'eye', 'Auge')));
+  }
+  if (n.type === 'walk' || n.type === 'obj') {
+    const num = (key, label) => {
+      const i = el('input', { type: 'number', class: 'val qnum', step: '1', value: String(n[key]) });
+      bindInput(i, v => { n[key] = Math.round(+v || 0); renderGraph(); });
+      return el('label', { class: 'idle-num' }, label, i);
+    };
+    const here = el('button', { class: 'btn solid', text: '📍 wo die Spielfigur steht', title: 'X/Y = Kachel, auf der die Spielfigur gerade steht (im Bearbeitungsmodus hinziehen)', onclick: () => {
+      pushUndo(); const p = world.player; n.tx = Math.floor(p.x / T); n.ty = Math.floor(p.y / T); scheduleSave(); renderGraph(); renderInspector();
+    } });
+    if (n.type === 'walk') box.append(el('p', { class: 'hint', text: 'Die Person versucht, zum Punkt (Kachel X / Y) zu gehen. Das Gespräch endet dabei. Es geht weiter, sobald sie angekommen ist oder nicht mehr weiterkommt – Texte danach erscheinen als Sprechblase.' }));
+    else box.append(el('p', { class: 'hint', text: 'Platziert ein Objekt am Punkt (Kachel X / Y) oder löscht das nächste Objekt dieser Art dort – mit einer kleinen Wolke. Gilt für diesen Spielstand.' }),
+      el('div', { class: 'idle-row' },
+        (() => { const sel = el('select', {}, el('option', { value: 'place', text: 'platzieren', selected: n.act !== 'remove' }), el('option', { value: 'remove', text: 'löschen', selected: n.act === 'remove' })); sel.addEventListener('change', () => { pushUndo(); n.act = sel.value; scheduleSave(); renderGraph(); }); return sel; })(),
+        (() => { const sel = el('select', {}, OBJ_KINDS().map(k => el('option', { value: k, text: objKindLabel(k), selected: n.kind === k }))); sel.addEventListener('change', () => { pushUndo(); n.kind = sel.value; scheduleSave(); renderGraph(); }); return sel; })()));
+    box.append(el('div', { class: 'idle-row' }, num('tx', 'X'), num('ty', 'Y')), here);
+    if (n.type === 'walk') box.append(el('label', { class: 'rs-check', style: 'margin-top:8px' },
+      el('input', { type: 'checkbox', checked: n.busy, onchange: e => { pushUndo(); n.busy = e.target.checked; scheduleSave(); renderGraph(); } }), 'kann während dem Laufen nicht angesprochen werden'));
+  }
   if (n.type === 'end') box.append(el('p', { class: 'hint', text: 'Hier endet das Gespräch. (Ein Ausgang ohne Linie beendet es ebenfalls.)' }));
   if (n.type === 'emoji') {
     const custom = el('input', { type: 'text', value: n.emoji || '', placeholder: 'eigenes Emoji', style: 'width:100%' });
@@ -865,6 +910,35 @@ function talkPanel(s) {
     el('p', { class: 'hint', text: `${g.nodes.length} Knoten · ${g.links.length} Verbindungen` }));
 }
 
+/* ------------------------------------------------------------ Gehen und Objekte (Blöcke „Gehe zu Punkt“, „Objekt“) */
+// Objekte, die ein Block platzieren/löschen kann
+const OBJ_KIND_LIST = ['strauss', 'flowers', 'tree', 'pine', 'bush', 'rock', 'log', 'pebbles', 'mushroom', 'berrybush', 'hay', 'fence', 'lamp', 'sign', 'workbench', 'campfire', 'table', 'chair', 'barrel', 'chest', 'plant', 'rug'];
+const OBJ_KINDS = () => OBJ_KIND_LIST.filter(k => DEFS[k]);
+const objKindLabel = k => (DEFS[k] ? DEFS[k].label : k);
+const tilePt = n => ({ x: (n.tx + 0.5) * T, y: (n.ty + 0.75) * T });   // tx/ty: x/y sind die Lage im Ablaufplan   // wie beim Platzieren im Editor
+function npcGoto(o, n) { const p = tilePt(n); o._goto = { x: p.x, y: p.y, busy: !!n.busy }; o._path = null; }
+// gilt für den Spielstand: Platziertes kommt in rt.placed, Gelöschtes in rt.taken (bzw. aus rt.placed)
+function runObjNode(o, n) {
+  const p = tilePt(n);
+  if (n.act === 'remove') {
+    let best = null, bd = T * 1.3;
+    for (const x of map.objects) {
+      if (x.type !== n.kind || isTaken(x)) continue;
+      const d = Math.hypot(x.x - p.x, x.y - p.y);
+      if (d < bd) { bd = d; best = x; }
+    }
+    if (!best) return;
+    addPuff(best.x, best.y - 10);
+    if (best._rt) { rt.placed = rt.placed.filter(e => e.id !== best.id); syncPlaced(); } else rt.taken[best.id] = true;
+  } else {
+    rt.placed.push({ id: 1000000 + rt.dropId++, map: viewId, type: n.kind, x: p.x, y: p.y });
+    syncPlaced();
+    addPuff(p.x, p.y - 10);
+  }
+  if (typeof sfx === 'function') sfx('place');
+  saveGameSoon();
+}
+
 /* ------------------------------------------------------------ „Wenn untätig“: nebenbei reden (Sprechblase) */
 const IDLE_HEAR = 260;   // so nah muss man sein, um die Aufnahme zu hören
 const waitTime = n => n.min + Math.random() * Math.max(0, n.max - n.min);
@@ -873,12 +947,13 @@ function updateIdleTalk(dt) {
   if (mode !== 'play') return;
   for (const o of map.objects) {
     if (o.type !== 'npc' || !o.talk) continue;
-    if (dialog && dialog.o === o) { o._say = null; o._sayQ = null; o._idleRun = null; continue; }   // im Gespräch: von vorn beginnen
+    if (dialog && dialog.o === o) { o._say = null; o._sayQ = null; o._idleRun = null; o._goto = null; continue; }   // im Gespräch: von vorn beginnen
     if (o._say) {   // Sprechblase läuft: nächste Zeile oder weiter im Ablauf
       if ((o._say.t -= dt) <= 0) { const q = o._sayQ; o._say = null; if (q && q.length) idleShow(o, q.shift(), q); }
       continue;
     }
     const run = o._idleRun || (o._idleRun = { id: gLink(o.talk, 'idle', 'out'), t: 0 });
+    if (o._goto) continue;   // „Gehe zu Punkt“: erst ankommen (oder steckenbleiben)
     if (run.t > 0) { run.t -= dt; continue; }
     idleStep(o, run);
   }
@@ -893,6 +968,7 @@ function idleStep(o, run) {
       return;
     }
     if (n.type === 'wait') { run.t = waitTime(n); run.id = gLink(g, n.id, 'out'); return; }
+    if (n.type === 'walk') { npcGoto(o, n); run.id = gLink(g, n.id, 'out'); return; }
     if (n.type === 'say') {
       run.id = gLink(g, n.id, 'out');
       const e = lineEntries(n.lines, n.audio).map(x => ({ ...x, text: interp(o, x.text) }));
@@ -901,6 +977,8 @@ function idleStep(o, run) {
     }
     if (n.type === 'set') runActions(o, n.actions);
     else if (n.type === 'emoji') showEmoji(o, n.emoji || '😊');
+    else if (n.type === 'face') setFace(o, n);
+    else if (n.type === 'obj') runObjNode(o, n);
     if (n.type === 'branch') { run.id = routeSwitch(o, g, n); continue; }
     if (n.type === 'random') { run.id = randomRoute(g, n); continue; }
     run.id = gLink(g, n.id, 'out');

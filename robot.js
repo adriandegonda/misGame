@@ -304,25 +304,11 @@ function drawRobotHint(x, y, r, hold) {
   const s = rstate(r), tap = r._gen ? '■' : s.trigger === 'tap' ? '▶' : null;
   ctx.save();
   ctx.globalAlpha = 0.9;
-  ctx.font = '800 12px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,255,255,0.75)';
-  const txt = (t, tx, col = '#3b4a33') => { ctx.strokeText(t, tx, y + 0.5); ctx.fillStyle = col; ctx.fillText(t, tx, y + 0.5); };
   // kurz: E ⚙ (öffnen)
   const sx = tap ? x - 22 : x - 6;
-  txt('E', sx - 6); ctx.font = '13px system-ui, sans-serif'; txt('⚙', sx + 7);
-  ctx.font = '800 12px system-ui, sans-serif';
-  if (!tap) { ctx.restore(); return; }
-  const gx = x + 16;
-  // lang: Ring um das E (füllt sich beim Halten) + ▶ / ■
-  ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(59,74,51,0.35)';
-  ctx.beginPath(); ctx.arc(gx - 6, y, 8.5, 0, Math.PI * 2); ctx.stroke();
-  if (hold > 0) {
-    ctx.strokeStyle = '#3f6b35'; ctx.lineWidth = 2.5;
-    ctx.beginPath(); ctx.arc(gx - 6, y, 8.5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, hold)); ctx.stroke();
-  }
-  ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,255,255,0.75)';
-  ctx.font = '800 10px system-ui, sans-serif'; txt('E', gx - 6);
-  ctx.font = '800 12px system-ui, sans-serif'; txt(tap, gx + 9);
+  drawEKey(sx - 6, y, 12, false); hintIcon('⚙', sx + 7, y);
+  // lang: E mit Strich (füllt sich beim Halten) + ▶ / ■
+  if (tap) { drawEKey(x + 10, y, 12, true, hold); hintIcon(tap, x + 25, y); }
   ctx.restore();
 }
 // Spieler gibt dem Roboter etwas: Auslöser prüfen

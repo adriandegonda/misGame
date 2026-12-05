@@ -17,6 +17,7 @@ function prefs() {
   if (!_prefs) { try { _prefs = JSON.parse(localStorage.getItem(PREFS_KEY)) || {}; } catch (e) { _prefs = {}; } }
   if (_prefs.sound === undefined) _prefs.sound = true;
   if (_prefs.volume === undefined) _prefs.volume = 0.8;
+  for (const k of ['music', 'sfx']) { if (_prefs[k] === undefined) _prefs[k] = true; if (_prefs[k + 'Vol'] === undefined) _prefs[k + 'Vol'] = 1; }
   return _prefs;
 }
 function savePrefs() { try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs())); } catch (e) {} }
@@ -49,8 +50,9 @@ function applyVolumes() {
   if (!busMusic) return;
   const s = settings(), pr = prefs();
   busMaster.gain.value = pr.sound ? pr.volume : 0;
-  busMusic.gain.value = s.music === 'aus' ? 0 : s.musicVol * 0.32;
-  busSfx.gain.value = s.sfxVol * 0.55;
+  // Welt-Einstellung (vom Ersteller) × Gerät (Pausenmenü: Musik / Soundeffekte an/aus + Regler)
+  busMusic.gain.value = s.music === 'aus' || !pr.music ? 0 : s.musicVol * 0.32 * pr.musicVol;
+  busSfx.gain.value = pr.sfx ? s.sfxVol * 0.55 * pr.sfxVol : 0;
   busVoice.gain.value = s.voiceVol;
 }
 // Browser erlauben Ton erst nach einer Eingabe

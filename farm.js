@@ -312,6 +312,7 @@ function updateAnimal(o, dt) {
 function feedAnimal(o) {
   const st = animalState(o), s = rt.inv[rt.sel];
   if (!s || !likesHand(o)) return;
+  o._gift = { item: s.item, t: 0 };   // Gegenstand + Herz über dem Tier
   s.n--; if (!s.n) rt.inv[rt.sel] = null;
   invChanged();
   st.hunger = Math.max(0, st.hunger - 20);

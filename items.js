@@ -359,6 +359,13 @@ function drawStump(c, o) {
     rd.call(this, c, o);
   };
 }
+// Blumenstrauss als Objekt (z. B. von einer Person per Block „Objekt“ hingestellt)
+DEFS.strauss = {
+  label: 'Blumenstrauss',
+  collider: () => null,
+  bounds: o => ({ x: o.x - 12, y: o.y - 26, w: 24, h: 30 }),
+  draw(c, o) { shadow(c, o.x, o.y, 9, 3); drawItem(c, 'strauss', o.x, o.y - 12, 1.05); },
+};
 DEFS.campfire = {
   label: 'Lagerfeuer',
   collider: o => ({ c: [o.x, o.y - 6, 14] }),
@@ -469,7 +476,9 @@ function startWork(dur, ax, ay, done, target, key) {
   if (target) { const dx = target.x - p.x, dy = target.y - p.y, d = Math.hypot(dx, dy) || 1; p._dir = { x: dx / d, y: dy / d }; }
   key = key || (target && target.id != null ? 'o' + target.id : null);
   const saved = key && rt.workProg[key];
-  work = { t: saved ? Math.min(0.99, saved.f) * dur : 0, dur, ax, ay, done, target, key };
+  // Fortschritt erscheint als Strich über dem E – dort, wo vorher der Hinweis stand
+  const a = interact && typeof interactAnchor === 'function' ? interactAnchor(interact) : { x: ax, y: ay };
+  work = { t: saved ? Math.min(0.99, saved.f) * dur : 0, dur, ax: a.x, ay: a.y, done, target, key, age: 0 };
 }
 function pauseWork() {
   if (!work) return;
@@ -488,7 +497,7 @@ function updateWork(dt, moving) {
   const p = world.player;
   if (moving || dialog) { pauseWork(); return; }                     // Laufen unterbricht – Stand bleibt gespeichert
   if (!(keys.KeyE || keys.KeyF)) { p._swing = 0; return; }          // nur arbeiten, solange E gedrückt ist
-  work.t += dt;
+  work.t += dt; work.age = (work.age || 0) + dt;
   p._swing = 0.15 + 0.15 * Math.sin(time * 11);                     // Arbeitsbewegung
   // Arbeitsgeräusch im Takt der Bewegung
   work.snd = (work.snd || 0) + dt;
@@ -504,11 +513,10 @@ function updateWork(dt, moving) {
     work = null; p._swing = 0; d();
   }
 }
-function bar(x0, y, f, alpha) {
-  const w = 44, x = x0 - w / 2;
+// Fortschritt = Strich über dem E (grow: E wird beim Arbeiten langsam grösser)
+function bar(x0, y, f, alpha, grow = 0) {
   ctx.save(); ctx.globalAlpha = alpha;
-  rrect(ctx, x - 2, y - 2, w + 4, 10, 5, 'rgba(30,45,25,0.55)');
-  rrect(ctx, x, y, Math.max(6, w * Math.min(1, f)), 6, 3, '#ffe9a8');
+  drawEKey(x0, y, 12, true, Math.max(0.001, f), grow);
   ctx.restore();
 }
 function drawWorkBar() {
@@ -519,9 +527,10 @@ function drawWorkBar() {
     const e = rt.workProg[k];
     if (!progValid(k)) { delete rt.workProg[k]; continue; }
     if (e.map !== viewId || (work && work.key === k) || Math.hypot(p.x - e.ax, p.y - e.ay) > 170) continue;
+    if (interact && !work && HOLD_KINDS.has(interact.kind) && interactProg(interact) === e.f) continue;   // steht schon im E-Hinweis
     bar(e.ax, e.ay, e.f, 0.55);
   }
-  if (work) bar(work.ax, work.ay, work.t / work.dur, 1);
+  if (work && !work.hinted) { const g = Math.min(1, (work.age || 0) / 0.8); bar(work.ax, work.ay + Math.sin(time * 4) * 1, work.t / work.dur, 1, g * g * (3 - 2 * g)); }
 }
 function playerGather(o) {
   startWork(GATHER_TIME[o.type] ?? 0.6, o.x, boundsOf(o).y - 12, () => { if (canGather(o)) giveToPlayer(takeGather(o), o.x, o.y - 40); }, o);
@@ -531,6 +540,7 @@ function playerChop(o) {
   startWork([12, 4, 2][axePower()] || 2, o.x, o.y - 66, () => {
     if (isChopped(o)) return;
     rt.chopped[o.id] = gameNow();
+    if (typeof tutEvent === 'function') tutEvent('chop', o);
     const p = world.player;
     o._fall = { t: 0, dir: p.x < o.x ? 1 : -1 };          // erst zusammenfallen …
     if (typeof sfx === 'function') sfx('fall');
@@ -779,6 +789,8 @@ function buildInvUI() {
   const hb = $('hotbar'), grid = $('invGrid'), hot = $('invHot');
   hb.innerHTML = ''; grid.innerHTML = ''; hot.innerHTML = ''; invSlots.length = 0;
   for (let i = 0; i < HOTBAR; i++) hb.append(slotEl(i, true));
+  // nur mit Kontroller sichtbar: ▲ = Inventar öffnen
+  hb.append(el('button', { class: 'hb-pad', title: 'Inventar (▲)', onclick: () => { if (mode === 'play' && !dialog) toggleInventory(); } }, el('span', { class: 'pad-tri' }), el('span', { class: 'hb-pad-lbl', text: 'Inventar' })));
   for (let i = HOTBAR; i < INV_SLOTS; i++) grid.append(slotEl(i, false));
   for (let i = 0; i < HOTBAR; i++) hot.append(slotEl(i, true));
   const ts = slotEl(TRASH_I, false); ts.classList.add('trash'); ts.append(el('span', { class: 'trash-ring' }), el('span', { class: 'trash-ico', text: '🗑' }));
@@ -881,7 +893,7 @@ function selectHot(i) {
 }
 function openInventory(station) {
   if (station !== null) openChestObj = null;
-  invOpen = true; craftOpen = station === null ? false : station || 'hand';
+  invOpen = true; craftOpen = station === null ? false : station || 'hand'; craftKey = false;
   craftSel = -1;
   $('invOverlay').classList.remove('hidden');
   $('craft').classList.toggle('hidden', !craftOpen);
@@ -900,8 +912,8 @@ function closeInventory() {
 }
 function toggleInventory() { if (invOpen) closeInventory(); else openInventory('hand'); }
 
-// Herstellen braucht Zeit: Rezept wählen, dann F (oder den Knopf) gedrückt halten
-let craftSel = -1, craftHold = false, craftBars = [];
+// Herstellen braucht Zeit: Rezept wählen (W/S, Pfeile, Klick), dann E lange drücken (oder den Knopf)
+let craftSel = -1, craftHold = false, craftBars = [], craftKey = false;
 const craftProg = {};
 const canCraft = r => Object.entries(r.need).every(([k, n]) => countItem(k) >= n);
 function stationRecipes() {
@@ -920,7 +932,7 @@ function renderCraft() {
     const bar = el('div', { class: 'r-bar' });
     bar.style.width = (100 * (craftProg[r.out] || 0) / r.time) + '%';
     craftBars[i] = bar;
-    const hold = el('button', { class: 'btn primary', text: 'Halten', disabled: !can, title: 'Gedrückt halten (oder F)' });
+    const hold = el('button', { class: 'btn primary r-hold', disabled: !can, title: 'E lange drücken (oder Knopf gedrückt halten)' }, el('span', { class: 'ekey long', text: 'E' }));
     hold.addEventListener('pointerdown', e => { e.preventDefault(); craftSel = i; craftHold = true; markCraftSel(); });
     box.append(el('div', { class: 'recipe' + (i === craftSel ? ' sel' : '') + (can ? '' : ' no'), onclick: () => { craftSel = i; markCraftSel(); } },
       bar,
@@ -934,15 +946,30 @@ function renderCraft() {
   });
 }
 addEventListener('pointerup', () => { craftHold = false; });
+// an Werkbank / Feuer: W/S oder Pfeile wählen das Rezept, E lange drücken stellt her
+// (capture: läuft vor dem Spiel-Handler, damit das E, das die Werkbank öffnet, nicht gleich herstellt)
+addEventListener('keydown', e => {
+  if (!invOpen || !craftOpen || mode !== 'play') return;
+  const code = e.code === 'Enter' || e.code === 'NumpadEnter' ? 'KeyE' : e.code;
+  if (code === 'KeyE' && !e.repeat) craftKey = true;
+  const step = { ArrowUp: -1, KeyW: -1, ArrowDown: 1, KeyS: 1 }[code];
+  if (step) {
+    const n = stationRecipes().length;
+    if (n) { craftSel = (craftSel + step + n) % n; markCraftSel(); }
+    e.preventDefault();
+  }
+}, true);
+addEventListener('keyup', e => { if (e.code === 'KeyE' || e.code === 'Enter' || e.code === 'NumpadEnter') craftKey = false; }, true);
 function updateCrafting(dt) {
   if (!invOpen || !craftOpen) return;
   const list = stationRecipes(), r = list[craftSel];
   // losgelassen oder anderes Rezept: Fortschritt zurück auf 0
-  for (const k in craftProg) if (craftProg[k] && (!r || k !== r.out || !(keys.KeyF || craftHold))) {
+  const held = (craftKey && keys.KeyE) || keys.KeyF || craftHold;
+  for (const k in craftProg) if (craftProg[k] && (!r || k !== r.out || !held)) {
     craftProg[k] = 0;
     list.forEach((x, i) => { if (x.out === k && craftBars[i]) craftBars[i].style.width = '0%'; });
   }
-  if (!r || !(keys.KeyF || craftHold) || !canCraft(r)) return;
+  if (!r || !held || !canCraft(r)) return;
   craftProg[r.out] = (craftProg[r.out] || 0) + dt;
   if (craftProg[r.out] >= r.time) {
     craftProg[r.out] = 0;

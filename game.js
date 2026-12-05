@@ -975,7 +975,7 @@ function demoWorld() {
 
   // Personen – Valentina & Martin zeigen das Variablen-System
   add('npc', 27, 26, {
-    name: 'Valentina', body: 'frau', color: '#d9534f', hair: '#6b4423', skin: SKINS[0],
+    name: 'Valentina', body: 'frau', color: '#d9534f', hair: '#6b4423', skin: SKINS[0], wander: true,
     vars: [{ name: 'zustand', value: '0' }],
     dialogs: [
       newNode(['Hallo und herzlich willkommen bei uns im Dorf!', 'Sag mal, könntest du mir helfen? Bauer Martin wartet auf eine Nachricht von mir.'], 'zustand == 0', [
@@ -1011,12 +1011,15 @@ function demoWorld() {
     ],
   });
   add('npc', 27, 33, {
-    name: 'Luisa', body: 'maedchen', color: '#d95b9a', hair: '#c98b3c', skin: SKINS[0],
+    name: 'Luisa', body: 'maedchen', color: '#d95b9a', hair: '#c98b3c', skin: SKINS[0], wander: true,
     talk: flowTalk([
       { type: 'say', lines: ['Ich liebe Blumen!', 'Aus drei Blumen kann man an der Werkbank einen Strauss binden.'] },
       { id: 'q_luisa', type: 'quest', name: 'Blumenstrauss für Luisa', text: 'Bringst du mir einen Blumenstrauss?', items: [{ item: 'strauss', n: 1 }], reward: [{ item: 'gold', n: 2 }], rewardText: 'Der ist wunderschön! Danke – hier, zwei Goldmünzen.' },
       { type: 'set', actions: [{ v: '$ansehen', op: '+=', val: '1' }] },
-      { type: 'say', lines: ['Den stelle ich gleich ins Wasser.'] }],
+      { type: 'say', lines: ['Den stelle ich gleich bei uns vor das Haus.'] },
+      { type: 'walk', tx: 27, ty: 31, busy: true },
+      { type: 'obj', act: 'place', kind: 'strauss', tx: 26, ty: 31 },
+      { type: 'say', lines: ['So, jetzt sehen ihn alle!'] }],
       { cond: '@q_luisa == 2', lines: ['Mein Blumenstrauss duftet so gut!'] }),
   });
   add('npc', 34, 6, { name: 'Wache Bruno', color: '#5b6c8f', hair: '#2b2b2b', skin: SKINS[3],
@@ -1067,6 +1070,7 @@ function demoWorld() {
   }
   world.player = { type: 'player', id: 0, map: 'main', x: 33 * T, y: 29.6 * T, color: '#3f6fd9', hair: '#3b2a20', skin: SKINS[0] };
   world.name = 'Beispielwelt';
+  world.settings = { tutorial: true };   // Beispielwelt: Tutorial an
   // Weltvariable „Ansehen im Dorf“: steigt, wenn man hilft – wird oben im Spiel angezeigt
   world.globals = ['$ansehen', '$nachricht']; world.globalVals = { '$ansehen': '0' }; world.globalHud = { '$ansehen': 'Ansehen im Dorf' };
   return applyDemoAudio(serialize());
@@ -1313,7 +1317,7 @@ const elDialog = $('dialog'), elDName = $('dName'), elDText = $('dText'), elDHin
 const cleanLines = arr => (arr || []).map(s => String(s).trim()).filter(Boolean);
 // Gespräche laufen durch den Ablaufplan (siehe talk.js)
 function talkGraph(o) { return o.type === 'sign' ? signGraph(o) : o.talk; }
-function canTalk(o) { const g = talkGraph(o); return !!(g && routeSwitch(o, g, gNode(g, 'start'))); }
+function canTalk(o) { if (o._goto && o._goto.busy) return false; const g = talkGraph(o); return !!(g && routeSwitch(o, g, gNode(g, 'start'))); }
 function startConversation(o) {
   const g = talkGraph(o);
   if (!g) return false;
@@ -1360,6 +1364,13 @@ function runFrom(id) {
     }
     if (n.type === 'set') { runActions(o, n.actions); id = gLink(g, n.id, 'out'); continue; }
     if (n.type === 'emoji') { showEmoji(o, n.emoji || '😊'); id = gLink(g, n.id, 'out'); continue; }
+    if (n.type === 'face') { setFace(o, n); id = gLink(g, n.id, 'out'); continue; }
+    if (n.type === 'obj') { runObjNode(o, n); id = gLink(g, n.id, 'out'); continue; }
+    if (n.type === 'walk') {   // Gespräch endet, die Person geht los; danach läuft der Ablauf als Sprechblasen weiter
+      closeDialog();
+      o._idleRun = { id: n.id, t: 0 };
+      return;
+    }
     if (n.type === 'wait') {   // Pause im Gespräch: letzter Text bleibt stehen
       d.node = n; d.stage = 'wait'; d.waitT = d.waitTotal = waitTime(n);
       d.chars = (d.lines[d.i] || '').length; elChoices.innerHTML = '';
@@ -1376,6 +1387,29 @@ function runFrom(id) {
     break;
   }
   closeDialog();
+}
+// Block „Gesicht“: Gesicht-/Augen-Nummer der Person (1 = normal) – bleibt im Spielstand
+function setFace(o, n) {
+  const f = Math.max(1, +n.f || 1), e = Math.max(1, +n.e || 1), k = ownerKey(o);
+  rt.faces = rt.faces || {};
+  if (f === 1 && e === 1) delete rt.faces[k]; else rt.faces[k] = { f, e };
+  saveGameSoon();
+}
+// kleine Wolke (beim Platzieren / Löschen durch einen Block)
+const puffs = [];
+function addPuff(x, y) { puffs.push({ x, y, t0: time }); }
+function drawPuffs() {
+  for (let i = puffs.length - 1; i >= 0; i--) {
+    const f = puffs[i], k = (time - f.t0) / 0.75;
+    if (k >= 1) { puffs.splice(i, 1); continue; }
+    ctx.save(); ctx.globalAlpha = (1 - k) * 0.9;
+    for (let j = 0; j < 9; j++) {
+      const a = j / 9 * Math.PI * 2 + f.t0, r = 8 + 18 * Math.sqrt(k);
+      circle(ctx, f.x + Math.cos(a) * r, f.y + Math.sin(a) * r * 0.6, 7 + 5 * (1 - k) + (j % 3), j % 2 ? '#ffffff' : '#e9ecef');
+    }
+    circle(ctx, f.x, f.y, 10 * (1 - k), '#ffffff');
+    ctx.restore();
+  }
 }
 // Emoji nur über der Person (nicht im Dialogfenster)
 function showEmoji(o, e) { o._emoji = { e, t: 0 }; }
@@ -1394,6 +1428,25 @@ function drawEmojis(list) {
     ctx.fillText(em.e, 0, 1);
     ctx.restore();
   }
+  for (const o of list) if (o._gift) drawGift(o);
+}
+// Tier bekommt etwas: Gegenstand + Herz steigen über dem Tier auf
+function drawGift(o) {
+  const g = o._gift, t = g.t, D = 1.8;
+  if (t > D) { o._gift = null; return; }
+  const pop = Math.min(1, t / 0.18), fade = t > D - 0.45 ? (D - t) / 0.45 : 1;
+  const s = 1.25 * (0.6 + 0.4 * pop + 0.12 * Math.sin(Math.min(1, t / 0.5) * Math.PI));
+  const h = o.type === 'animal' ? specOf(o).h : 52 * charScale(o);
+  ctx.save(); ctx.globalAlpha = fade;
+  ctx.translate(o.x, o.y - h - 16 - t * 9); ctx.scale(s, s);
+  if (ITEMS[g.item]) drawItem(ctx, g.item, -8, 0, 0.62);
+  const hb = 1 + 0.12 * Math.max(0, Math.sin(t * 9));   // Herz schlägt
+  ctx.translate(9, -2); ctx.scale(hb, hb);
+  ctx.fillStyle = '#ff5c8a'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.moveTo(0, 6);
+  ctx.bezierCurveTo(-9, -1, -5, -9, 0, -4); ctx.bezierCurveTo(5, -9, 9, -1, 0, 6);
+  ctx.closePath(); ctx.stroke(); ctx.fill();
+  ctx.restore();
 }
 function finishLines() { runFrom(gLink(dialog.g, dialog.node.id, 'out')); }
 function choose(i) {
@@ -1531,7 +1584,7 @@ function interactIcon(it) {
     case 'plant': return 'samen';
     case 'fish': return 'fisch';
     case 'pickup': return it.d.item;
-    case 'craft': return it.o.type === 'campfire' ? 'bratfisch' : 'holzaxt';
+    case 'craft': return it.o.type === 'campfire' ? 'bratfisch' : null;
     case 'chest': return 'truhe';
     case 'place': return handItem();
     case 'pet': return '♥';
@@ -1539,38 +1592,72 @@ function interactIcon(it) {
   }
   return null;
 }
-// zwei Aktionen: kurz E (Symbol) · lang E (Ring füllt sich, Symbol)
+// mit Kontroller gespielt (pad.js setzt html.pad): Symbole des Kontrollers statt Tasten
+const padMode = () => document.documentElement.classList.contains('pad');
+// Taste E: kurz = nur E · lang = E mit Strich darüber (füllt sich beim Halten grün)
+const HOLD_KINDS = new Set(['gather', 'chop', 'mine', 'stump', 'chopbush', 'crop']);
+// grow (0–1): beim Arbeiten wird der Strich über dem E langsam breiter und dicker (das E bleibt gleich)
+function drawEKey(cx, y, size, long, hold, grow = 0) {
+  ctx.save();
+  const pad = padMode(), r = size * 0.6;
+  if (pad) {
+    // Kontroller: ✕ im Kreis (Aktionsknopf)
+    ctx.lineWidth = 3.4; ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+    ctx.beginPath(); ctx.arc(cx, y, r, 0, Math.PI * 2); ctx.stroke();
+    ctx.lineWidth = 1.5; ctx.strokeStyle = '#3b4a33'; ctx.stroke();
+    const q = r * 0.42;
+    ctx.lineCap = 'round'; ctx.lineWidth = 1.7;
+    ctx.beginPath(); ctx.moveTo(cx - q, y - q); ctx.lineTo(cx + q, y + q); ctx.moveTo(cx + q, y - q); ctx.lineTo(cx - q, y + q); ctx.stroke();
+  } else {
+    ctx.font = `800 ${size}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.strokeText('E', cx, y + 0.5);
+    ctx.fillStyle = '#3b4a33'; ctx.fillText('E', cx, y + 0.5);
+  }
+  if (long) {
+    // lang drücken: Strich über dem E (füllt sich beim Halten von links grün)
+    const gk = 1 + 0.6 * grow;   // Strichdicke wächst
+    const by = (pad ? y - r - 3.4 : y - size * 0.5 - 2.2) - (hold > 0 ? 1.2 : 0) - 3.2 * grow, hw = size * 0.36 * (1 + 1.4 * grow);
+    ctx.lineCap = 'round';
+    const act = hold > 0;   // läuft: Strich dicker, damit der Fortschritt gut sichtbar ist
+    ctx.lineWidth = (act ? 5.2 : 4.2) * gk; ctx.strokeStyle = act ? 'rgba(255,255,255,0.92)' : 'rgba(255,255,255,0.75)';
+    ctx.beginPath(); ctx.moveTo(cx - hw, by); ctx.lineTo(cx + hw, by); ctx.stroke();
+    ctx.lineWidth = (act ? 2.6 : 1.8) * gk; ctx.strokeStyle = act ? 'rgba(59,74,51,0.3)' : '#3b4a33';
+    ctx.beginPath(); ctx.moveTo(cx - hw, by); ctx.lineTo(cx + hw, by); ctx.stroke();
+    if (hold > 0) {
+      ctx.strokeStyle = '#2fa836';
+      ctx.beginPath(); ctx.moveTo(cx - hw, by); ctx.lineTo(cx - hw + 2 * hw * Math.min(1, hold), by); ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+// Symbol neben dem E: Gegenstand, ♥ (rosa) oder Zeichen mit hellem Rand
+function hintIcon(icon, x, y, col) {
+  if (ITEMS[icon]) { drawItem(ctx, icon, x, y, 0.4); return; }
+  ctx.font = '800 12px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+  ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.strokeText(icon, x, y + 0.5);
+  ctx.fillStyle = col || (icon === '♥' ? '#e0609a' : '#3b4a33'); ctx.fillText(icon, x, y + 0.5);
+}
+// zwei Aktionen: kurz E (Symbol) · lang E mit Strich (Symbol)
 function drawHoldHint(x, y, shortIcon, longIcon, hold) {
   ctx.save();
   ctx.globalAlpha = 0.9;
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
-  const txt = (t, tx, font, col = '#3b4a33') => { ctx.font = font; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.strokeText(t, tx, y + 0.5); ctx.fillStyle = col; ctx.fillText(t, tx, y + 0.5); };
   const lx = shortIcon ? x + 16 : x;
-  if (shortIcon) {
-    const sx = x - 22;
-    txt('E', sx - 6, '800 12px system-ui, sans-serif');
-    if (ITEMS[shortIcon]) drawItem(ctx, shortIcon, sx + 7, y, 0.4);
-    else txt(shortIcon, sx + 7, '800 12px system-ui, sans-serif', shortIcon === '♥' ? '#e0609a' : '#3b4a33');
-  }
-  ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(59,74,51,0.35)';
-  ctx.beginPath(); ctx.arc(lx - 6, y, 8.5, 0, Math.PI * 2); ctx.stroke();
-  if (hold > 0) { ctx.strokeStyle = '#3f6b35'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(lx - 6, y, 8.5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, hold)); ctx.stroke(); }
-  txt('E', lx - 6, '800 10px system-ui, sans-serif');
-  txt(longIcon, lx + 9, '800 12px system-ui, sans-serif', '#4c7ac9');
+  if (shortIcon) { drawEKey(x - 28, y, 12, false); hintIcon(shortIcon, x - 15, y); }
+  drawEKey(lx - 6, y, 12, true, hold);
+  hintIcon(longIcon, lx + 9, y, '#4c7ac9');
   ctx.restore();
 }
-function drawKeyHint(x, y, icon) {
-  const w = icon ? 22 : 8, x0 = x - w / 2;
+// angefangene Arbeit am Ziel (Baum, Stein, Beet …): Anteil 0–1
+function interactProg(it) {
+  const k = it.o && it.o.id != null ? 'o' + it.o.id : it.cp ? 'c' + it.cp.id : null, e = k && rt.workProg[k];
+  return e ? e.f : 0;
+}
+function drawKeyHint(x, y, icon, long, hold, grow) {
+  const x0 = x - (icon ? 11 : 4);
   ctx.save();
   ctx.globalAlpha = 0.9;
-  ctx.font = '800 12px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,255,255,0.75)';
-  ctx.strokeText('E', x0 + 4, y + 0.5);
-  ctx.fillStyle = '#3b4a33'; ctx.fillText('E', x0 + 4, y + 0.5);
-  if (icon) {
-    if (ITEMS[icon]) drawItem(ctx, icon, x0 + 16, y, 0.4);
-    else { ctx.strokeText(icon, x0 + 16, y + 0.5); ctx.fillStyle = icon === '♥' ? '#e0609a' : '#3b4a33'; ctx.fillText(icon, x0 + 16, y + 0.5); }
-  }
+  drawEKey(x0 + 4, y, 12, long, hold, grow);
+  if (icon) hintIcon(icon, x0 + 16, y);
   ctx.restore();
 }
 const INTERACT_LABELS = { feed: 'Füttern', pet: 'Streicheln', plant: 'Säen', crop: 'Ernten', craft: 'Werkbank', chop: 'Fällen', pickup: 'Aufheben', fish: 'Angeln' };
@@ -1602,7 +1689,7 @@ function doInteract() {
   if (!it || work) return;
   interact = null; talkTarget = null;
   switch (it.kind) {
-    case 'talk': startConversation(it.o); break;
+    case 'talk': startConversation(it.o); if (typeof tutEvent === 'function') tutEvent('talk', it.o); break;
     case 'door': enterRoom(it.o); break;
     case 'exit': exitRoom(); break;
     case 'robot': openProgram(it.o); break;   // Roboter-Fenster: programmieren, aufladen, geben
@@ -1655,9 +1742,10 @@ function update(dt) {
       elDHint.style.visibility = done || (dialog.stage === 'quest' && typed) ? 'visible' : 'hidden';
       const more = dialog.i < dialog.lines.length - 1 || ((dialog.stage === 'lines' || dialog.stage === 'quest' || dialog.stage === 'trade') && dialog.node && gLink(dialog.g, dialog.node.id, 'out'));
       elDHint.textContent = dialog.stage === 'quest' && !dialog.qDone ? 'Esc = später' : more ? 'Leertaste ▶' : 'Leertaste ✕';
-    } else if (invOpen || p._fish) {
-      // Inventar offen / beim Angeln: nicht laufen
+    } else if (invOpen || p._fish || (typeof tutBlocking === 'function' && tutBlocking())) {
+      // Inventar offen / beim Angeln / Tutorial-Fenster: nicht laufen
     } else if (ix || iy) {
+      if (typeof tutWalk === 'function') tutWalk(dt, ix, iy);
       const l = Math.hypot(ix, iy);
       const sprint = keys.ShiftLeft || keys.ShiftRight;
       const sp = (sprint ? 270 : 170) * dt;
@@ -1676,6 +1764,7 @@ function update(dt) {
 
     for (const o of map.objects) {
       if (o._emoji) o._emoji.t += dt;
+      if (o._gift) o._gift.t += dt;
       if (o.type === 'npc') updateNpc(o, dt); else if (o.type === 'animal') updateAnimal(o, dt);
     }
     updateRobots(dt);
@@ -1698,7 +1787,7 @@ function update(dt) {
     const k = Math.min(1, dt * (talkO ? 4 : 7));
     cam.x += (fx - cam.x) * k;
     cam.y += (fy - cam.y) * k;
-    const tz = talkO ? Math.max(cam.base, 3.1) : cam.base;   // im Gespräch nah heran
+    const tz = talkO ? Math.max(cam.base, 3.8) : cam.base;   // im Gespräch nah heran
     cam.zoom += (tz - cam.zoom) * Math.min(1, dt * 3.5);
   } else if (ix || iy) {
     const sp = 600 * dt / cam.zoom * (keys.ShiftLeft || keys.ShiftRight ? 2 : 1);
@@ -1712,7 +1801,9 @@ function updateNpc(o, dt) {
   const talking = dialog && dialog.o === o;
   o._moving = false;
   const face = () => { o._dir = { x: dx / d, y: dy / d }; };
-  if (talking || d < 75) { face(); return; }
+  if (talking) { face(); return; }
+  if (o._goto) { npcWalkTo(o, dt); return; }   // Block „Gehe zu Punkt“
+  if (d < 75) { face(); return; }
   if (!o.wander) { if (d < 140) face(); return; }
 
   o._t = (o._t || 0) - dt;
@@ -1726,21 +1817,40 @@ function updateNpc(o, dt) {
     }
   }
   if (o._path) {
-    const wp = o._path[0], ex = wp.x - o.x, ey = wp.y - o.y, el = Math.hypot(ex, ey);
-    if (el < 2) { o._path.shift(); if (!o._path.length) { o._path = null; o._t = 1 + Math.random() * 2.5; } return; }
     if (o._t <= 0) { o._path = null; o._t = 1; return; }
-    const sp = Math.min(el, 48 * dt), mx = ex / el * sp, my = ey / el * sp;
-    let moved = false;
-    if (!blocked(o.x + mx, o.y, 11, o)) { o.x += mx; moved = true; }
-    if (!blocked(o.x, o.y + my, 11, o)) { o.y += my; moved = true; }
-    if (!moved) { if ((o._stuck = (o._stuck || 0) + dt) > 1) { o._path = null; o._t = 1; } return; }
-    o._stuck = 0;
-    o._moving = true;
-    o._dir = { x: ex / el, y: ey / el };
-    o._phase = (o._phase || 0) + dt * 9;
+    const r = npcStep(o, o._path, dt);
+    if (r === 'done') { o._path = null; o._t = 1 + Math.random() * 2.5; }
+    else if (r === 'stuck') { o._path = null; o._t = 1; }
   } else if (d < 140) face();
 }
+// einen Schritt den Wegpunkten entlang: 'done' (am Ende), 'stuck' (seit 1 s blockiert) oder null (unterwegs)
+function npcStep(o, path, dt) {
+  const wp = path[0];
+  if (!wp) return 'done';
+  const ex = wp.x - o.x, ey = wp.y - o.y, el = Math.hypot(ex, ey);
+  if (el < 2) { path.shift(); return path.length ? null : 'done'; }
+  const sp = Math.min(el, 48 * dt), mx = ex / el * sp, my = ey / el * sp;
+  let moved = false;
+  if (!blocked(o.x + mx, o.y, 11, o)) { o.x += mx; moved = true; }
+  if (!blocked(o.x, o.y + my, 11, o)) { o.y += my; moved = true; }
+  if (!moved) { o._stuck = (o._stuck || 0) + dt; return o._stuck > 1 ? (o._stuck = 0, 'stuck') : null; }
+  o._stuck = 0;
+  o._moving = true;
+  o._dir = { x: ex / el, y: ey / el };
+  o._phase = (o._phase || 0) + dt * 9;
+  return null;
+}
 
+// zum Punkt gehen (mit Wegfindung); fertig, wenn angekommen oder nicht mehr weiter
+function npcWalkTo(o, dt) {
+  const g = o._goto;
+  if (!g.path) {
+    const far = Math.hypot(g.x - o.x, g.y - o.y) >= 4;
+    g.path = far ? findPath(o, g.x, g.y, T * 0.4, (x, y) => npcWalkable(o, x, y)) || [] : [];
+    if (far && !g.path.length) g.path = [{ x: g.x, y: g.y }];   // kein Weg gefunden: direkt versuchen
+  }
+  if (npcStep(o, g.path, dt)) { o._goto = null; o._t = 2 + Math.random() * 2; }   // angekommen oder steckt fest
+}
 // Ziel zum Herumlaufen: freie Kachel im Bereich (oder rund um den Startpunkt)
 function pickWanderTarget(o) {
   const g = findRegion(o.region);
@@ -2039,6 +2149,14 @@ function drawFaded(o, alpha, tint) {
 }
 
 // Namensschild; items = [{ n, item }] werden als „Zahl + Symbol“ angehängt
+// Name ohne Schild, halb durchsichtig (für Personen in der Ferne)
+function farName(text, x, y, alpha) {
+  ctx.save(); ctx.globalAlpha = alpha;
+  ctx.font = '700 10px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+  ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,253,247,0.85)'; ctx.strokeText(text, x, y);
+  ctx.fillStyle = '#33402c'; ctx.fillText(text, x, y);
+  ctx.restore();
+}
 function label(text, x, y, bg = 'rgba(255,253,247,0.9)', fg = '#33402c', items) {
   ctx.font = '700 11px system-ui, sans-serif';
   const IC = 14, parts = (items || []).map(it => ({ ...it, t: ' · ' + it.n + ' ', w: 0 }));
@@ -2120,6 +2238,11 @@ function render() {
       const d = Math.hypot(p.x - o.x, p.y - o.y);
       if (o.type === 'robot' && o._say) drawSpeech(o.x, o.y - 104, o._say.text);
       if (o.type === 'npc' && o._say && !(dialog && dialog.o === o)) drawSpeech(o.x, o.y - 52 * charScale(o) - 6, o._say.text, 0.65);   // nebenbei gesagt, durchsichtig
+      // Personen weiter weg: Name leicht über dem Kopf – kommt man näher, verschwindet er
+      if (o.type === 'npc' && o.name && !o._say && !dialog) {
+        const a = clamp((d - 110) / 70, 0, 1) * 0.6;
+        if (a > 0.01) farName(o.name, o.x, ly + 4, a);
+      }
       if (d < 150 && o.type === 'robot') {   // Namen von Personen/Tieren nur im Gesprächsfenster
         ctx.globalAlpha = clamp((150 - d) / 40, 0, 1);
         const en = o.type === 'robot' ? ` · ⚡${robotEnergy(o)}` : '';
@@ -2130,16 +2253,20 @@ function render() {
   }
 
   // Taste "E" über dem Ziel – dezent, mit kleinem Symbol (was passiert / was man bekommt)
-  if (mode === 'play' && interact && !dialog && !work) {
+  // beim Arbeiten (E gehalten) bleibt derselbe Hinweis stehen – der Strich zeigt den Fortschritt
+  const workHint = work && interact && HOLD_KINDS.has(interact.kind) && (work.target ? interact.o === work.target : true);
+  if (work) work.hinted = !!workHint;
+  if (mode === 'play' && interact && !dialog && (!work || workHint)) {
     const a = interactAnchor(interact);
     if (interact.kind === 'place') drawFaded(interact.po, 0.55);   // Vorschau zum Aufstellen
     if (interact.kind === 'robot') drawRobotHint(a.x, a.y + Math.sin(time * 4) * 1, interact.o, ePress ? ePress.t : 0);
     else if (interact.kind === 'animal') drawHoldHint(a.x, a.y + Math.sin(time * 4) * 1, animalShortIcon(interact.o), 'ℹ', ePress ? ePress.t : 0);
-    else drawKeyHint(a.x, a.y + Math.sin(time * 4) * 1, interactIcon(interact));
+    else if (workHint) { const g = Math.min(1, (work.age || 0) / 0.8); drawKeyHint(a.x, a.y + Math.sin(time * 4) * 1, interactIcon(interact), true, Math.max(0.001, work.t / work.dur), g * g * (3 - 2 * g)); }
+    else drawKeyHint(a.x, a.y + Math.sin(time * 4) * 1, interactIcon(interact), HOLD_KINDS.has(interact.kind), HOLD_KINDS.has(interact.kind) ? interactProg(interact) : 0);
   }
   if (mode === 'play' && areaEdit) drawRobotAreas(areaEdit.r, true);
   else if (mode === 'play' && interact && interact.kind === 'robot' && !dialog) drawRobotAreas(interact.o, false);
-  if (mode === 'play') { drawEmojis(list); drawRobotIcons(list); drawFishingLine(); drawFloaters(); drawWorkBar(); }
+  if (mode === 'play') { drawPuffs(); drawEmojis(list); drawRobotIcons(list); drawFishingLine(); drawFloaters(); drawWorkBar(); }
 
   if (mode === 'edit') renderEditOverlay(z);
 }
@@ -2284,6 +2411,7 @@ function placeAt(wx, wy) {
 }
 function select(o) {
   selected = o;
+  if (o && mode === 'edit' && typeof tutEvent === 'function') tutEvent('select', o);
   if (o) selRegion = null;
   buildPanel();
 }
@@ -2548,7 +2676,7 @@ const TOOLS = [
   ...TILES.map((t, i) => ({ id: 't' + i, label: t.name, cat: 'boden', tile: i })),
   ...['tree', 'pine', 'bush', 'rock', 'flowers'].map(id => ({ id, cat: 'natur' })),
   ...['house', 'fence', 'well', 'lamp', 'sign', 'workbench'].map(id => ({ id, cat: 'bauten' })),
-  ...['table', 'chair', 'bed', 'shelf', 'counter', 'barrel', 'chest', 'fireplace', 'rug', 'plant', 'anvil', 'painting'].map(id => ({ id, cat: 'moebel' })),
+  ...['table', 'chair', 'bed', 'shelf', 'counter', 'barrel', 'chest', 'fireplace', 'rug', 'plant', 'anvil', 'painting', 'strauss'].map(id => ({ id, cat: 'moebel' })),
   ...['log', 'pebbles', 'berrybush', 'turnip', 'mushroom', 'hay', 'item'].map(id => ({ id, cat: 'sammeln' })),
   ...['cow', 'donkey', 'rabbit', 'cat'].map(id => ({ id, cat: 'tiere' })),
   { id: 'npc', label: 'Mann', cat: 'figuren' },
@@ -2765,6 +2893,12 @@ function worldSettingsPanel(part) {
     el('div', { class: 'set-title', text: 'Spiel' }),
     el('label', { class: 'f' }, 'Name des Spiels', nameIn),
     el('p', { class: 'hint', text: 'Steht im Dateinamen beim Export: ' + exportFileName() }),
+    el('div', { class: 'set-title', text: 'Tutorial' }),
+    el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: !!s.tutorial, onchange: e => { pushUndo(); s.tutorial = e.target.checked; scheduleSave(); buildPalette(); } }), 'Tutorial aktiv (Anleitungs-Quests zum Start)'),
+    s.tutorial ? el('p', { class: 'hint', text: 'Stand: ' + (typeof tutStatus === 'function' ? tutStatus() : '') }) : null,
+    el('button', { class: 'btn solid', text: '↺ Tutorial neu starten', style: 'width:100%;margin-bottom:8px', title: 'Tutorial von vorne beginnen (und einschalten)', onclick: () => {
+      pushUndo(); s.tutorial = true; if (rt) { delete rt.tut; saveGameSoon(); } scheduleSave(); buildPalette(); toast('Tutorial beginnt von vorne', 1200);
+    } }),
     el('div', { class: 'set-title', text: 'Spielfigur' }),
     spriteRow(p, () => buildPalette()),
     getSprite(p.sprite) ? null : el('div', { class: 'figs' }, Object.entries(BODY).map(([k, b]) => {
@@ -3152,7 +3286,7 @@ const HELP = {
 };
 
 /* ------------------------------------------------------------ Esc-Menü */
-const GAME_VERSION = '0.11b';   // Zahl = Version im Verlauf, Buchstabe = Unterversion (nur im Pausenmenü)
+const GAME_VERSION = '0.12';   // Zahl = Version im Verlauf, Buchstabe = Unterversion (nur im Pausenmenü)
 const CONTACT_MAIL = 'adrian.degonda@gmail.com';
 // Aktualisierungsverlauf (Pausenmenü → Version anklicken), neueste zuerst
 const CHANGELOG = [
@@ -3160,9 +3294,12 @@ const CHANGELOG = [
     'Einbinden von komplexeren Verhaltensmustern von NPCs',
     'Gegner',
     'Neue Gebäude und Möbel',
-    'Verbesserter Editor, um eigene Sprites zu erstellen',
     'Teilen von Welten',
     'Multiplayer',
+  ]],
+  ['0.12', [
+    'Tutorial hinzugefügt',
+    'Überarbeitung des Spriteeditors',
   ]],
   ['0.11', [
     'Spielen mit Kontroller und auf dem iPad (Touch-Steuerung)',
@@ -3223,7 +3360,7 @@ const CONTROLS = [
   ['Bewegen', [['WASD / Pfeile', 'Laufen'], ['Shift', 'Rennen']]],
   ['Aktionen', [['E / Enter', 'Sprechen, öffnen, sammeln'], ['E halten', 'Arbeiten: Bäume, Steine, Ernte'], ['E lang', 'Tier-Info · Roboter starten'], ['F', 'Gegenstand in der Hand benutzen']]],
   ['Gespräch', [['Leertaste / E', 'Weiter'], ['1–9 / W S', 'Antwort wählen'], ['Esc', 'Gespräch beenden']]],
-  ['Inventar', [['Tab', 'Öffnen / schliessen'], ['1–8', 'Schnellzugriff wählen'], ['Q / Shift+Q', 'Ablegen (einen / alle)'], ['Rechtsklick', 'Fach fixieren'], ['🗑-Feld', 'Ablegen = löschen (5 s)'], ['Shift+Klick', 'Schnell verschieben'], ['F halten', 'Herstellen']]],
+  ['Inventar', [['Tab', 'Öffnen / schliessen'], ['1–8', 'Schnellzugriff wählen'], ['Q / Shift+Q', 'Ablegen (einen / alle)'], ['Rechtsklick', 'Fach fixieren'], ['🗑-Feld', 'Ablegen = löschen (5 s)'], ['Shift+Klick', 'Schnell verschieben'], ['W/S · E halten', 'Rezept wählen · herstellen']]],
   ['Sonstiges', [['Esc', 'Pause (auch im Editor)'], ['P', 'Spielen / Bearbeiten']]],
   ['Kontroller', [['Stick / Kreuz', 'Laufen, wählen'], ['A', 'Aktion / weiter'], ['B', 'Zurück'], ['X', 'Gegenstand benutzen'], ['Y', 'Inventar'], ['LB / RB', 'Schnellzugriff wechseln'], ['RT', 'Rennen'], ['Start', 'Pause']]],
 ];
@@ -3235,13 +3372,24 @@ function capCross([u, l, d, r]) {
 // Einstellungen im Pausenmenü (gelten für dieses Gerät, nicht für die Welt)
 function menuPrefs() {
   const pr = prefs();
-  const vol = el('input', { type: 'range', min: '0', max: '1', step: '0.05', value: String(pr.volume), title: 'Grundlautstärke' });
-  vol.disabled = !pr.sound;
-  vol.addEventListener('input', () => { pr.volume = +vol.value; savePrefs(); applyVolumes(); });
-  const on = el('input', { type: 'checkbox', checked: pr.sound, onchange: e => { pr.sound = e.target.checked; vol.disabled = !pr.sound; savePrefs(); applyVolumes(); updateMuteIcon(); } });
-  return el('div', { class: 'menu-prefs' },
-    el('label', { class: 'mp-check' }, on, 'Ton'),
-    el('label', { class: 'mp-vol' }, el('span', { text: 'Lautstärke' }), vol));
+  // eine Zeile: an/aus + fein einstellen (Schieberegler)
+  const rows = [];
+  const line = (label, onKey, volKey) => {
+    const vol = el('input', { type: 'range', min: '0', max: '1', step: '0.05', value: String(pr[volKey]), title: label + ' – Lautstärke', class: 'slot-range' });
+    const fill = () => vol.style.setProperty('--v', (vol.value * 100) + '%');
+    fill();
+    vol.addEventListener('input', () => { pr[volKey] = +vol.value; fill(); savePrefs(); applyVolumes(); });
+    const on = el('input', { type: 'checkbox', checked: pr[onKey], onchange: e => { pr[onKey] = e.target.checked; savePrefs(); applyVolumes(); updateMuteIcon(); sync(); } });
+    rows.push({ onKey, vol });
+    return el('div', { class: 'mp-line' }, el('label', { class: 'mp-check' }, on, label), el('label', { class: 'mp-vol' }, vol));
+  };
+  const sync = () => { for (const r of rows) r.vol.disabled = !pr[r.onKey] || (r.onKey !== 'sound' && !pr.sound); };
+  const box = el('div', { class: 'menu-prefs' },
+    line('Ton', 'sound', 'volume'),
+    line('Musik', 'music', 'musicVol'),
+    line('Soundeffekte', 'sfx', 'sfxVol'));
+  sync();
+  return box;
 }
 // Speicherplätze: Platz 0 = Schnellspeicher (laufend automatisch gespeichert), Plätze 1–4 eigene Stände
 const SLOT_COUNT = 5, SLOT_PREFIX = 'misgame-slot-', QUICK_AT_KEY = 'misgame-quick-at';
@@ -3426,6 +3574,7 @@ function setMode(m) {
   if (m === 'edit' && !modOn('edit')) return;   // Bearbeitungsmodus ausgeschaltet
   mode = m;
   document.body.className = m;
+  if (m === 'edit' && typeof tutEvent === 'function') tutEvent('edit');
   $('btnPlay').classList.toggle('active', m === 'play');
   $('btnEdit').classList.toggle('active', m === 'edit');
   peekModeSeg();
