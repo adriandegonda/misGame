@@ -192,8 +192,12 @@ function removeItem(k, n) {
 function setItemCount(k, v) {
   v = Math.max(0, Math.floor(Number(v) || 0));
   const cur = countItem(k);
-  if (v > cur) { const left = addItem(k, v - cur); if (left) spawnDrop(k, left, world.player.x, world.player.y + 12); }
-  else if (v < cur) removeItem(k, cur - v);
+  if (v > cur) {
+    const left = addItem(k, v - cur);
+    if (left) spawnDrop(k, left, world.player.x, world.player.y + 12);
+    itemPop(k, v - cur);   // „+5 🪙“ über dem Kopf, wie bei Belohnungen
+    if (typeof sfx === 'function') sfx('pickup');
+  } else if (v < cur) removeItem(k, cur - v);
 }
 const handItem = () => (rt.inv[rt.sel] ? rt.inv[rt.sel].item : null);
 const handDef = () => (modOn('inv') && ITEMS[handItem()]) || null;   // Inventar aus: nichts in der Hand

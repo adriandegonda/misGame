@@ -358,7 +358,12 @@ const DEFS = {
       rrect(c, x - 18, y - 45, 36, 22, 4, '#a8794a');
       rrect(c, x - 16, y - 43, 32, 18, 3, '#c79c66');
       c.fillStyle = WOOD_D;
-      c.fillRect(x - 11, y - 39, 22, 2); c.fillRect(x - 11, y - 35, 16, 2); c.fillRect(x - 11, y - 31, 19, 2);
+      if (o.title) {   // Aufschrift auf dem Schild (z. B. „Laden“), sonst Andeutung von Text
+        let fs = 8; c.font = `800 ${fs}px system-ui, sans-serif`;
+        while (fs > 5 && c.measureText(o.title).width > 30) c.font = `800 ${--fs}px system-ui, sans-serif`;
+        c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#5a3d22';
+        c.fillText(o.title, x, y - 34);
+      } else { c.fillRect(x - 11, y - 39, 22, 2); c.fillRect(x - 11, y - 35, 16, 2); c.fillRect(x - 11, y - 31, 19, 2); }
     },
   },
 
@@ -948,8 +953,16 @@ function demoWorld() {
   for (let x = 15; x < 20; x++) for (let y = 30; y < 35; y++) setTile(x, y, 1);
 
   const houses = [[25, 21, 0.1, 'taverne'], [40, 21, 0.3, 'wohn'], [25, 30, 0.6, 'laden'], [40, 30, 0.85, 'schmiede']];
+  const HOUSE_SIGNS = {
+    taverne: ['Taverne', 'Taverne – hier gibt es etwas zu essen und zu trinken.'],
+    wohn: ['Wohnhaus', 'Wohnhaus – bitte anklopfen!'],
+    laden: ['Laden', 'Laden – hier kann man einkaufen und verkaufen.'],
+    schmiede: ['Schmiede', 'Schmiede – hier werden Werkzeuge gemacht.'],
+  };
   for (const [tx, ty, v, kind] of houses) {
     const hs = add('house', tx, ty, { v });
+    const [title, line] = HOUSE_SIGNS[kind];
+    add('sign', tx - 1, ty + 1, { title, lines: [line] });   // Schild vor dem Haus, links vom Weg
     hs.roomKind = kind || 'wohn';
     if (kind) ensureRoom(hs);
     if (kind === 'wohn') world.maps[hs.room].objects.push(makeObj('item', 5.5 * T, 7.75 * T, { item: 'fleisch', count: 2 }));
@@ -3050,7 +3063,7 @@ function buildPanel(keepScroll) {
     el('p', { class: 'hint', text: 'Im Spiel mit E öffnen. Dort kann man Gegenstände hineinlegen und herausnehmen (gilt erst nach „Spielstand zurücksetzen“ für schon geöffnete Truhen).' }));
   if (s.type === 'workbench') P.append(el('p', { class: 'hint', text: 'Im Spiel mit E öffnen: Hier stellt man Äxte, Angeln und Blumensträusse her.' }));
   if (s.type === 'player') P.append(field('Farbe Kleidung', bindInput(el('input', { type: 'color', value: s.color }), v => { s.color = v; })));
-  if (s.type === 'sign') P.append(field('Text', areaIn(s.lines, v => { s.lines = v; }, 5), '– jede Zeile ist eine Sprechblase'));
+  if (s.type === 'sign') P.append(field('Aufschrift', textIn(s.title, v => { s.title = v.trim() || undefined; }, { ph: 'z. B. Laden' }), '– steht kurz auf dem Schild'), field('Text', areaIn(s.lines, v => { s.lines = v; }, 5), '– jede Zeile ist eine Sprechblase'));
   if (s.type === 'house') P.append(houseEditor(s));
 
   const row = el('div', { class: 'row' });
@@ -3286,7 +3299,7 @@ const HELP = {
 };
 
 /* ------------------------------------------------------------ Esc-Menü */
-const GAME_VERSION = '0.12';   // Zahl = Version im Verlauf, Buchstabe = Unterversion (nur im Pausenmenü)
+const GAME_VERSION = '0.12b';   // Zahl = Version im Verlauf, Buchstabe = Unterversion (nur im Pausenmenü)
 const CONTACT_MAIL = 'adrian.degonda@gmail.com';
 // Aktualisierungsverlauf (Pausenmenü → Version anklicken), neueste zuerst
 const CHANGELOG = [
