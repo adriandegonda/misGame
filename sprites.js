@@ -14,8 +14,8 @@ const ANIMS = { idle: 'Stehen', walk: 'Laufen' };
 const sid = () => 's' + Math.random().toString(36).slice(2, 9);
 function sprites() { return world.sprites || (world.sprites = {}); }
 // Verfahren (Modelle), nach denen ein Spriteset aufgebaut ist
-const SPRITE_METHODS = { v1: 'Spriteverfahren 1', frames: 'Bildfolge' };
-const methodOf = sp => (sp && sp.parts ? 'v1' : 'frames');
+const SPRITE_METHODS = { v1: 'Spriteverfahren 1', frames: 'Bildfolge', scan: 'Zeichnen & Scannen' };
+const methodOf = sp => (sp && sp.parts ? (sp.scan ? 'scan' : 'v1') : 'frames');   // scan: Teile als Bilder (scan.js), sonst wie Spriteverfahren 1
 const methodName = sp => SPRITE_METHODS[methodOf(sp)];
 // Spritesets gehören einer Person (Spielfigur = 'player'); alte Sets ohne Besitzer sehen alle
 const ownerKey = o => (o.type === 'player' || o === (world && world.player) ? 'player' : o.id);
@@ -98,7 +98,7 @@ function partCanvas(sp, k, res = 1, v = 1) {
 }
 // Figur aus Teilen zusammensetzen (in Sprite-Pixeln, 0/0 = oben links)
 // dir = Blickrichtung, ph = Laufphase, moving, t = Zeit (fürs Atmen), face = { f: Gesicht, e: Auge } (Nummern ab 1)
-function drawPartsFigure(c, sp, dir, ph, moving, t, only, res = 1, face) {
+function drawPartsFigure(c, sp, dir, ph, moving, t, only, res = 1, face, opt = { arm: 1, eye: 1 }) {
   const sw = moving ? Math.sin(ph) : 0;
   const bob = moving ? -Math.abs(Math.cos(ph)) * 3 : Math.sin(t * 2) * 0.8;
   const back = dir.y < -0.4;
@@ -112,14 +112,14 @@ function drawPartsFigure(c, sp, dir, ph, moving, t, only, res = 1, face) {
   };
   put('leg', 0, -Math.max(0, sw) * 5, false);
   put('leg', 0, -Math.max(0, -sw) * 5, true);
-  put('arm', 0, bob + sw * 4, false);
-  put('arm', 0, bob - sw * 4, true);
+  put('arm', 0, bob + sw * 4 * opt.arm, false);
+  put('arm', 0, bob - sw * 4 * opt.arm, true);
   put('torso', 0, bob, false);
   const hx = dir.x * 3;
   put(back ? 'headB' : 'headF', hx, bob, false);
   if (!back) {
     // seitlich: Augen rücken in Blickrichtung und näher zusammen; von vorne genau dort, wo gezeichnet (nur schräg nach oben etwas höher)
-    const ex = hx + dir.x * 8, ey = bob + Math.min(0, dir.y) * 2.4, inner = Math.abs(dir.x) * 3.2;
+    const ex = hx + dir.x * 8, ey = bob + Math.min(0, dir.y) * 2.4, inner = Math.abs(dir.x) * 3.2 * opt.eye;
     put('eye', ex, ey, false, inner);
     put('eye', ex, ey, true, inner);
   }
@@ -132,10 +132,10 @@ const sprRes = () => Math.max(1, Math.min(8, Math.ceil(SPR_SCALE * cam.zoom * DP
 function drawSpriteChar(c, o) {
   const sp = getSprite(o.sprite);
   if (sp.parts) {
-    const w = sp.w * SPR_SCALE, h = sp.h * SPR_SCALE;
-    shadow(c, o.x, o.y, 13, 5);
-    c.save(); c.translate(o.x - w / 2, o.y - h); c.scale(SPR_SCALE, SPR_SCALE);
-    drawPartsFigure(c, sp, o._dir || { x: 0, y: 1 }, o._phase || 0, !!o._moving, time + (o.id || 0), null, sprRes(), faceOf(o));
+    const k = charSize(o), w = sp.w * SPR_SCALE * k, h = sp.h * SPR_SCALE * k;
+    shadow(c, o.x, o.y, 13 * k, 5 * k);
+    c.save(); c.translate(o.x - w / 2, o.y - h); c.scale(SPR_SCALE * k, SPR_SCALE * k);
+    drawPartsFigure(c, sp, o._dir || { x: 0, y: 1 }, o._phase || 0, !!o._moving, time + (o.id || 0), null, sprRes(), faceOf(o), charOpt(o));
     c.restore();
     if (o.type === 'player' && mode === 'play') drawHeld(c, o, o.y - 11);
     return;
@@ -145,8 +145,8 @@ function drawSpriteChar(c, o) {
   if (!list.length) return;
   const i = Math.floor((time + (o.id || 0) * 0.37) * (sp.fps || 6)) % list.length;
   const fc = frameCanvas(sp, walk ? 'walk' : 'idle', i, sprRes());
-  const w = sp.w * SPR_SCALE, h = sp.h * SPR_SCALE;
-  shadow(c, o.x, o.y, 13, 5);
+  const k = charSize(o), w = sp.w * SPR_SCALE * k, h = sp.h * SPR_SCALE * k;
+  shadow(c, o.x, o.y, 13 * k, 5 * k);
   const left = sp.flip !== false && o._dir && o._dir.x < -0.3;
   c.save(); c.translate(o.x, o.y); if (left) c.scale(-1, 1);
   c.drawImage(fc, -w / 2, -h, w, h);
@@ -358,6 +358,21 @@ function openSpriteEditor(id, onClose) {
       spChanged(true); renderSpriteTools();
     } catch (e) { alert(e.message); }
   });
+  const file1 = el('input', { type: 'file', accept: 'image/*', hidden: true, id: 'spFile1' });
+  file1.addEventListener('change', async () => {
+    const f = file1.files[0]; file1.value = '';
+    if (!f) return;
+    toast('Wird eingelesen …', 900);
+    try {
+      const r = scanSingleProcess(await scanLoadImage(f));
+      if (r.err) { alert(r.err); return; }
+      const lib = world.spriteLib || (world.spriteLib = []);
+      for (const im of r.imgs) if (!lib.some(x => x.src === im.src)) lib.unshift(im);
+      scheduleSave();
+      if (r.imgs.length === 1) { insertOwnImage(r.imgs[0]); toast('Sprite eingelesen und eingefügt', 1400); }
+      else openOwnImages(r.imgs.map(x => x.src));
+    } catch (e) { alert(e.message); }
+  });
   const m = el('div', { class: 'modal', id: 'spriteModal' },
     el('div', { class: 'card sprite-ed' },
       el('div', { class: 'prog-head' },
@@ -385,7 +400,7 @@ function openSpriteEditor(id, onClose) {
           el('div', { class: 'sp-sec' }, el('div', { class: 'gt-title', text: 'Vorschau' }), sp.parts ? el('div', { id: 'spBody' }) : '', el('canvas', { id: 'spPreview', width: 320, height: 150 }), el('div', { id: 'spPrevCtl' })),
           el('div', { class: 'sp-sec', id: 'spProps' }),
           el('div', { class: 'sp-sec', id: 'spLayers' }))),
-      file));
+      file, file1));
   document.body.append(m);
   const cv = $('spCanvas');
   cv.width = sp.w * SPR_ZOOM; cv.height = sp.h * SPR_ZOOM;
@@ -425,6 +440,66 @@ function renderSpriteTools() {
       el('i', { text: icon }), el('span', { text: label.split(' (')[0] })));
   }
   box.append(el('button', { class: 'sp-tool', title: 'Bild aus Datei laden', onclick: () => $('spFile').click() }, el('i', { text: '🖼' }), el('span', { text: 'Bild laden' })));
+  box.append(el('button', { class: 'sp-tool', title: 'Ein Bild einfügen, das schon einmal hochgeladen oder eingescannt wurde', onclick: openOwnImages }, el('i', { text: '🗂' }), el('span', { text: 'Eigener Sprite' })));
+  box.append(
+    el('button', { class: 'sp-tool', title: 'Vorlage für einzelne Sprites herunterladen (A4, zwei Plätze) – ausdrucken und zeichnen', onclick: scanDownloadSingle }, el('i', { text: '⬇' }), el('span', { text: 'Export' })),
+    el('button', { class: 'sp-tool', title: 'Gezeichnete Vorlage einlesen (Foto oder Scan) – die Sprites kommen zu „Eigener Sprite“', onclick: () => $('spFile1').click() }, el('i', { text: '📷' }), el('span', { text: 'Import' })));
+  box.append(el('div', { class: 'gt-title', text: 'Ablage' }));
+  box.append(el('button', { class: 'sp-tool', title: 'Ausgewählte Formen/Bilder kopieren (Strg/Cmd+C)', onclick: spCopy }, el('i', { text: '⧉' }), el('span', { text: 'Kopieren' })));
+  box.append(el('button', { class: 'sp-tool', title: 'In das aktuelle Teil/Bild einfügen – auch in ein anderes Teil oder Set (Strg/Cmd+V)', disabled: !spClip, onclick: spPaste }, el('i', { text: '📋' }), el('span', { text: 'Einfügen' + (spClip ? ' (' + spClip.length + ')' : '') })));
+}
+
+/* ---------- Ablage: Formen und Bilder kopieren / in ein anderes Teil (oder Set) einfügen ---------- */
+let spClip = null;
+const spReid = list => list.forEach(x => { x.id = sid(); if (x.shapes) spReid(x.shapes); });
+function spCopy() {
+  const list = selList();
+  if (!list.length) { toast('Zuerst Formen oder Bilder auswählen', 1200); return; }
+  spClip = JSON.parse(JSON.stringify(list));
+  toast(list.length === 1 ? 'Kopiert' : list.length + ' Formen kopiert', 900);
+  renderSpriteTools();
+}
+function spPaste() {
+  if (!spClip || !spClip.length) return;
+  spSnap();
+  const add = JSON.parse(JSON.stringify(spClip));
+  spReid(add);
+  curFrame().shapes.push(...add);
+  spEd.sel = add[0].id; spEd.more = add.slice(1).map(x => x.id); spEd.tool = 'select';
+  spChanged(true); renderSpriteTools();
+}
+// alle Bilder, die in dieser Welt schon hochgeladen / eingescannt wurden (aus allen Spritesets)
+function ownImages() {
+  const seen = new Map();
+  const walk = v => {
+    if (!v || typeof v !== 'object') return;
+    if (Array.isArray(v)) { v.forEach(walk); return; }
+    if (v.t === 'image' && v.src && !seen.has(v.src)) seen.set(v.src, v);
+    for (const k in v) if (k !== 'src') walk(v[k]);
+  };
+  for (const im of (world && world.spriteLib) || []) if (im && im.src && !seen.has(im.src)) seen.set(im.src, im);   // eingelesen (Import), zuerst
+  walk(sprites());
+  return [...seen.values()];
+}
+function insertOwnImage(im) {
+  spSnap();
+  const s = { id: sid(), t: 'image', src: im.src, x: im.x, y: im.y, w: im.w, h: im.h };
+  curFrame().shapes.push(s);
+  spSel(s.id); spEd.tool = 'select';
+  spChanged(true); renderSpriteTools();
+}
+// fresh: eben eingelesene Bilder (werden hervorgehoben)
+function openOwnImages(fresh) {
+  const imgs = ownImages(), isNew = src => Array.isArray(fresh) && fresh.includes(src);
+  const close = () => ov.remove();
+  const ov = el('div', { class: 'sp-own' },
+    el('div', { class: 'card sp-own-card' },
+      el('div', { class: 'prog-head' }, el('b', { text: '🗂 Eigene Sprites' }),
+        el('p', { class: 'hint', text: Array.isArray(fresh) ? fresh.length + ' Sprites eingelesen (markiert). Bild anklicken, um es einzufügen.' : imgs.length ? 'Bild anklicken, um es einzufügen.' : 'Noch keine Bilder hochgeladen oder eingescannt.' }),
+        el('button', { class: 'btn solid', text: 'Schliessen', onclick: close })),
+      el('div', { class: 'sp-own-grid' }, imgs.map(im => el('button', { class: 'sp-own-item' + (isNew(im.src) ? ' new' : ''), title: Math.round(im.w) + ' × ' + Math.round(im.h), onclick: () => { close(); insertOwnImage(im); } }, el('img', { src: im.src }))))));
+  ov.addEventListener('mousedown', e => { if (e.target === ov) close(); });
+  $('spriteModal').append(ov);
 }
 
 /* ---------- Bilder der Bewegungsabläufe ---------- */
@@ -716,9 +791,10 @@ function renderPreviewCtl() {
   fps.addEventListener('input', () => { sp.fps = +fps.value; lbl.textContent = sp.fps + ' Bilder/s'; scheduleSave(); });
   const lbl = el('span', { text: (sp.fps || 6) + ' Bilder/s' });
   const tabs = el('div', { class: 'sp-tabs' }, Object.entries(ANIMS).map(([k, l]) => el('button', { class: 'ptab' + (spEd.prevAnim === k ? ' active' : ''), text: l, onclick: () => { spEd.prevAnim = k; renderPreviewCtl(); } })));
-  if (sp.parts) { box.append(tabs); return; }
+  const look = [el('div', { class: 'gt-title', text: 'Figur im Spiel' }), ...sizeRow(sp, () => sprVersion++)];
+  if (sp.parts) { box.append(tabs, ...look); return; }
   box.append(
-    tabs,
+    tabs, ...look,
     el('div', { class: 'sp-prop' }, el('span', { text: 'Tempo' }), fps, lbl),
     el('label', { class: 'rs-check' }, el('input', { type: 'checkbox', checked: sp.flip !== false, onchange: e => { sp.flip = e.target.checked; scheduleSave(); } }), 'nach links gespiegelt laufen'));
 }
@@ -736,7 +812,7 @@ function drawSpritePreview() {
       const x = 40 + i * 80, y = 140;
       c.fillStyle = 'rgba(40,60,30,0.22)'; c.beginPath(); c.ellipse(x, y, 20, 7, 0, 0, Math.PI * 2); c.fill();
       c.save(); c.translate(x - w / 2, y - h); c.scale(SPR_SCALE * k, SPR_SCALE * k);
-      drawPartsFigure(c, sp, { x: dx, y: dy }, t * 9, moving, t, null, 1, edFace());
+      drawPartsFigure(c, sp, { x: dx, y: dy }, t * 9, moving, t, null, 1, edFace(), { arm: sp.arms ?? 1, eye: sp.eyes ?? 1 });
       c.restore();
     });
     return;
@@ -1081,6 +1157,8 @@ addEventListener('keydown', e => {
   if ((e.metaKey || e.ctrlKey) && e.code === 'KeyZ') { e.preventDefault(); spUndo(); return; }
   if (e.key === 'Escape') { if (spEd.poly) finishPoly(); else if (spEd.sel) { spSel(null); renderSpriteProps(); drawSpriteEditor(); } else closeSpriteEditor(); return; }
   if (e.key === 'Enter' && spEd.poly) { finishPoly(); return; }
+  if ((e.metaKey || e.ctrlKey) && e.code === 'KeyV') { e.preventDefault(); spPaste(); return; }
+  if ((e.metaKey || e.ctrlKey) && e.code === 'KeyC') { e.preventDefault(); spCopy(); return; }
   const list = selList();
   if (!list.length) return;
     if (list.length === 1 && list[0].t === 'group') return;   // Gruppen nur auflösen
@@ -1093,6 +1171,7 @@ addEventListener('keydown', e => {
 const METHOD_INFO = {
   v1: 'Torso, Bein, Arm, Kopf und Auge einzeln zeichnen. Die Figur bewegt sich automatisch.',
   frames: 'Jedes Bild der Bewegung selber zeichnen (Stehen und Laufen, Bild für Bild).',
+  scan: 'Vorlage ausdrucken, auf Papier zeichnen, dann Foto oder Scan einlesen. Die Figur bewegt sich automatisch.',
 };
 function openNewSetChooser(o, onChange) {
   closeSpriteEditor();
@@ -1100,6 +1179,7 @@ function openNewSetChooser(o, onChange) {
   const name = el('input', { type: 'text', class: 'sp-name', value: 'Set ' + (mine + 1), placeholder: 'Name des Spritesets' });
   const close = () => { const m = $('spriteModal'); if (m) m.remove(); };
   const pick = k => {
+    if (k === 'scan') { const nm = name.value.trim() || 'Set ' + (mine + 1); close(); openScanDialog(o, nm, onChange); return; }
     pushUndo();
     const nm = name.value.trim() || 'Set ' + (mine + 1);
     const sp = k === 'v1' ? newPartsSprite(nm, o) : newSprite(nm, o);

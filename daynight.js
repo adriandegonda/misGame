@@ -5,6 +5,7 @@
    - Nachts: dunkelblaue Schicht über der Welt; Laternen, Feuer, Fenster leuchten
    - Abend / Morgen: wärmerer Farbton
    - Standuhr (Möbel): E = schnell zum nächsten Morgen bzw. zur nächsten Nacht
+   - Bett: E = schlafen (Figur liegt im Bett), bis es Morgen bzw. Nacht ist
    - Editor: Welt · Einstellungen → sofort wechseln
    Stand im Spielstand: rt.dayOff (Verschiebung der Uhr in ms)
    ========================================================================= */
@@ -66,10 +67,51 @@ DEFS.clock = {
   },
 };
 function updateDay(dt) {
-  if (!dayFF) return;
+  if (sleep && (sleep.map !== map || mode !== 'play')) wakeUp();
+  if (!dayFF) { if (sleep) wakeUp(); return; }
   const d = Math.min(dayFF.left, dayFF.rate * dt);
   rt.dayOff += d * DAY_MS; dayFF.left -= d;
   if (dayFF.left <= 1e-6) { dayFF = null; saveGameSoon(); }
+}
+
+/* ---------- Bett: schlafen ---------- */
+let sleep = null;   // { o: Bett, map, x, y: wo die Figur vorher stand }
+const sleeping = () => !!sleep;
+function sleepIn(o) {
+  if (!dayOn()) { toast('Tag und Nacht ist in dieser Welt ausgeschaltet', 1200); return; }
+  const p = world.player;
+  dayToggle();
+  if (!dayFF) return;
+  dayFF.rate = dayFF.left / 3.5;
+  sleep = { o, map, x: p.x, y: p.y };
+  p._moving = false; p._dir = { x: 0, y: 1 };
+}
+function wakeUp() {
+  const p = world.player;
+  if (sleep.map === map) { p.x = sleep.x; p.y = sleep.y; }
+  sleep = null;
+}
+// Figur liegt im Bett: nur der Kopf auf dem Kissen schaut heraus (die Decke wird darüber gezeichnet)
+function drawSleeper(c, o) {
+  const p = world.player, sp = p.sprite && typeof getSprite === 'function' && getSprite(p.sprite);
+  const hh = sp ? sp.h * SPR_SCALE * charSize(p) : 52 * charScale(p);
+  const fy = o.y - 73 + hh * 0.78;
+  c.save();
+  c.beginPath(); c.rect(o.x - 21, o.y - 92, 42, 33); c.clip();
+  drawCharacter(c, { ...p, type: 'npc', id: 0, x: o.x, y: fy, _dir: { x: 0, y: 1 }, _moving: false, _phase: 0 });
+  c.restore();
+}
+{
+  const bed = DEFS.bed.draw;
+  DEFS.bed.draw = function (c, o) {
+    if (!(sleep && sleep.o === o)) { bed.call(this, c, o); return; }
+    // Bett ohne Decke, dann Figur, dann die Decke wieder darüber
+    c.save(); c.beginPath(); c.rect(o.x - 30, o.y - 95, 60, 36); c.clip(); bed.call(this, c, o); c.restore();
+    drawSleeper(c, o);
+    c.save(); c.beginPath(); c.rect(o.x - 30, o.y - 60, 60, 70); c.clip(); bed.call(this, c, o); c.restore();
+  };
+  const pl = DEFS.player.draw;
+  DEFS.player.draw = function (c, o) { if (sleep && mode === 'play') return; pl.call(this, c, o); };
 }
 
 /* ---------- Zeichnen ---------- */

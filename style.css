@@ -61,8 +61,11 @@ html.help-open #helpBtn { background: var(--accent); color: #fff; }
 /* Palette links: Kategorien untereinander, Objekte rechts daneben */
 #palette {
   position: fixed; left: 14px; top: 76px; z-index: 5; display: flex; gap: 8px; align-items: flex-start;
-  max-height: calc(100vh - 90px);
+  max-height: calc(100vh - 90px); pointer-events: none;
 }
+#palette > * { pointer-events: auto; }
+#palette > .pal-stack { pointer-events: none; }
+.pal-stack > * { pointer-events: auto; }
 .pal-col { width: 136px; padding: 8px; display: flex; flex-direction: column; gap: 3px; max-height: calc(100vh - 90px); overflow-y: auto; }
 .pal-col .tool { flex-direction: row; justify-content: flex-start; gap: 6px; font-size: 12px; padding: 3px 6px; }
 .pal-sep { height: 1px; background: rgba(0,0,0,0.1); margin: 5px 2px; }
@@ -1056,7 +1059,7 @@ html.muted body.edit #tutMini { right: 110px; }
 .sp-dd-item:hover { background: rgba(0,0,0,0.05); }
 .sp-dd-item.on { background: rgba(63,107,53,0.12); }
 /* Neues Set: Verfahren wählen */
-.sp-choose-card { height: auto; max-width: 640px; }
+.sp-choose-card { height: auto; max-width: 860px; }
 .sp-choose { display: flex; gap: 12px; padding: 4px 16px 18px; }
 .sp-choice { flex: 1; display: flex; flex-direction: column; gap: 6px; text-align: left; border: 2px solid rgba(0,0,0,0.1); background: #fff; border-radius: 12px; padding: 14px; font: inherit; color: var(--ink); cursor: pointer; }
 .sp-choice b { font-size: 15px; }
@@ -1149,3 +1152,35 @@ html.pad .hb-pad { display: flex; flex-direction: column; align-items: center; j
 .mv-info { padding-bottom: 10px; }
 .menu-info .info-head { font-size: 15px; font-weight: 900; color: #3f6b35; margin: 18px 0 2px; }
 .qd-item.holding { background-image: linear-gradient(90deg, rgba(63,107,53,0.32) calc(var(--hold, 0) * 100%), transparent 0); border-color: var(--accent); }
+
+/* Zeichnen & Scannen */
+.scan-card { max-width: 900px; }
+.scan-steps { display: grid; grid-template-columns: 1fr 1fr 1.2fr; gap: 12px; padding: 4px 16px 12px; }
+.scan-step { display: flex; flex-direction: column; gap: 8px; background: #fff; border: 2px solid rgba(0,0,0,0.08); border-radius: 12px; padding: 12px; font-size: 12.5px; line-height: 1.4; }
+.scan-step > b { font-size: 14px; }
+.scan-step > span { opacity: .75; }
+.scan-dl { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.scan-status { margin: 0; min-height: 2.8em; }
+.scan-foot { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; padding: 0 16px 16px; }
+.scan-prev { background: #8cc56a; border-radius: 12px; width: 360px; height: 170px; }
+.sp-spacer { flex: 1; }
+
+/* Spriteeditor: eigene Bilder einfügen */
+.sp-own { position: absolute; inset: 0; background: rgba(20,24,18,0.35); display: flex; align-items: center; justify-content: center; z-index: 5; }
+.sp-own-card { width: min(640px, 90%); max-height: 80%; overflow: auto; padding: 14px; }
+.sp-own-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; margin-top: 10px; }
+.sp-own-item { aspect-ratio: 1; border: 0; border-radius: 10px; background: #e9efe2; cursor: pointer; padding: 8px; display: flex; align-items: center; justify-content: center; }
+.sp-own-item:hover { background: #d6e3c9; }
+.sp-own-item img { max-width: 100%; max-height: 100%; image-rendering: auto; }
+.sp-tool:disabled { opacity: .45; cursor: default; }
+
+/* Pausenmenü: Version der Beispielwelt */
+.menu-demo { font-size: 11px; color: #8b8f86; text-align: center; margin: -4px 0 6px; }
+.menu-demo.right { text-align: right; margin: -2px 2px 0; }
+/* Regler Grösse / Arme / Augen: feste Spalten, damit nichts springt */
+.f.sz-row { display: grid !important; grid-template-columns: 1fr 3.2em 120px; align-items: center; gap: 6px; }
+.sz-row .sz-val { text-align: right; font-variant-numeric: tabular-nums; }
+.sz-row input[type=range] { width: 120px; margin: 0; }
+.sp-sec .sz-row { font-size: 12px; font-weight: 700; margin: 2px 0; }
+.sp-sec .sz-row .sz-val { font-size: 12px; }
+.sp-own-item.new { outline: 3px solid #e0a03c; }

@@ -88,13 +88,18 @@ const BODY = {
 };
 const NPC_ALIAS = { woman: 'frau', girl: 'maedchen', boy: 'junge' };   // Paletten-Einträge → Person mit Figur
 const bodyOf = o => ((o.type === 'npc' || o.type === 'player') && BODY[o.body]) || BODY.mann;
-const charScale = o => bodyOf(o).s;
+// Grösse und Bewegung gehören zum Spriteset (im Spriteset-Fenster einstellbar); Standard-Figur = 1
+// Arme: wie stark sie beim Laufen schwingen · Augen: wie stark sie beim Seitwärtsblick zusammenrücken
+const charSet = o => ((o.type === 'npc' || o.type === 'player') && typeof getSprite === 'function' && getSprite(o.sprite)) || null;
+const charSize = o => { const sp = charSet(o); return sp && sp.size ? clamp(sp.size, 0.5, 1.6) : 1; };
+const charOpt = o => { const sp = charSet(o) || {}; return { arm: sp.arms ?? 1, eye: sp.eyes ?? 1 }; };
+const charScale = o => bodyOf(o).s * charSize(o);
 function drawCharacter(c, o) {
   if (o.sprite && typeof getSprite === 'function' && getSprite(o.sprite)) { drawSpriteChar(c, o); return; }
-  const b = bodyOf(o);
-  if (b.s !== 1) { c.save(); c.translate(o.x, o.y); c.scale(b.s, b.s); c.translate(-o.x, -o.y); }
+  const b = bodyOf(o), sc = charScale(o);
+  if (sc !== 1) { c.save(); c.translate(o.x, o.y); c.scale(sc, sc); c.translate(-o.x, -o.y); }
   drawCharacterBody(c, o, b);
-  if (b.s !== 1) c.restore();
+  if (sc !== 1) c.restore();
 }
 function drawCharacterBody(c, o, b) {
   const x = o.x, y = o.y;
@@ -121,9 +126,9 @@ function drawCharacterBody(c, o, b) {
     c.closePath(); c.fill();
   };
   if (b.long && !back) longHair();
-  const arm = shade(o.color, -0.18);
-  rrect(c, x - 13, by - 17 + sw * 2, 5, 12, 2.5, arm);
-  rrect(c, x + 8, by - 17 - sw * 2, 5, 12, 2.5, arm);
+  const arm = shade(o.color, -0.18), co = charOpt(o), asw = sw * 2 * co.arm;
+  rrect(c, x - 13, by - 17 + asw, 5, 12, 2.5, arm);
+  rrect(c, x + 8, by - 17 - asw, 5, 12, 2.5, arm);
   if (b.dress) {
     rrect(c, x - 8, by - 20, 16, 11, 5, o.color);
     poly(c, [x - 8, by - 11, x + 8, by - 11, x + 12, by + 2, x - 12, by + 2], o.color);
@@ -150,7 +155,7 @@ function drawCharacterBody(c, o, b) {
   }
   if (dir.y >= -0.4) {
     const ex = hx + dir.x * 4, ey = hy + 2 + dir.y * 1.2;
-    const sp = 3.6 * (1 - Math.abs(dir.x) * 0.45);
+    const sp = 3.6 * Math.max(0.15, 1 - Math.abs(dir.x) * 0.45 * co.eye);
     circle(c, ex - sp, ey, 1.6, '#2b2b33');
     circle(c, ex + sp, ey, 1.6, '#2b2b33');
   }
@@ -726,13 +731,13 @@ function serialize() {
     maps[id] = { ...meta, tiles: tiles.join(''), objects: objects.filter(o => !o._rt).map(cleanObj) };
   }
   const p = world.player;
-  return { v: 2, name: world.name || '', maps, globals: world.globals || [], globalVals: world.globalVals || {}, globalHud: world.globalHud || {}, shared: world.shared || null, settings: world.settings || {}, sprites: world.sprites || {}, player: { x: p.x, y: p.y, map: p.map, color: p.color, hair: p.hair, skin: p.skin, body: p.body || 'mann', sprite: p.sprite || null } };
+  return { v: 2, name: world.name || '', maps, globals: world.globals || [], globalVals: world.globalVals || {}, globalHud: world.globalHud || {}, shared: world.shared || null, settings: world.settings || {}, sprites: world.sprites || {}, spriteLib: world.spriteLib || [], player: { x: p.x, y: p.y, map: p.map, color: p.color, hair: p.hair, skin: p.skin, body: p.body || 'mann', sprite: p.sprite || null, size: p.size || 1, arms: p.arms ?? 1, eyes: p.eyes ?? 1 } };
 }
 function load(raw) {
   const data = JSON.parse(JSON.stringify(raw));
   const maps = data.maps || { main: { kind: 'outside', w: data.w, h: data.h, tiles: data.tiles, objects: data.objects } };
   if (!maps.main) throw new Error('Keine Hauptkarte gefunden');
-  const nw = { name: typeof data.name === 'string' ? data.name : '', maps: {}, player: null, globals: data.globals || [], globalVals: data.globalVals || {}, globalHud: data.globalHud || {}, shared: data.shared || null, settings: data.settings || {}, sprites: data.sprites || {} };
+  const nw = { name: typeof data.name === 'string' ? data.name : '', maps: {}, player: null, globals: data.globals || [], globalVals: data.globalVals || {}, globalHud: data.globalHud || {}, shared: data.shared || null, settings: data.settings || {}, sprites: data.sprites || {}, spriteLib: Array.isArray(data.spriteLib) ? data.spriteLib : [] };
   let maxId = 0;
   for (const id in maps) {
     const m = maps[id];
@@ -747,9 +752,14 @@ function load(raw) {
   nw.player = {
     type: 'player', id: 0, map: pm,
     x: p.x ?? nw.maps[pm].w * T / 2, y: p.y ?? nw.maps[pm].h * T / 2,
-    color: p.color || '#3f6fd9', hair: p.hair || '#3b2a20', skin: p.skin || SKINS[0], body: BODY[p.body] ? p.body : 'mann', sprite: p.sprite || null,
+    color: p.color || '#3f6fd9', hair: p.hair || '#3b2a20', skin: p.skin || SKINS[0], body: BODY[p.body] ? p.body : 'mann', sprite: p.sprite || null, size: p.size || 1, arms: p.arms ?? 1, eyes: p.eyes ?? 1,
   };
   world = nw;
+  // früher: Grösse/Arme/Augen bei der Person → jetzt beim Spriteset
+  for (const o of [nw.player, ...Object.values(nw.maps).flatMap(m => m.objects)]) {
+    const sp = o && o.sprite && nw.sprites[o.sprite];
+    if (sp) for (const k of ['size', 'arms', 'eyes']) if (o[k] != null && o[k] !== 1 && sp[k] == null) sp[k] = o[k];
+  }
   nextId = maxId + 1;
   for (const m of Object.values(world.maps)) for (const o of m.objects) if (!o.id) o.id = nextId++;
   selected = null; hover = null; drag = null;
@@ -976,7 +986,7 @@ function demoWorld() {
     add('sign', tx - 1, ty + 1, { title, lines: [line] });   // Schild vor dem Haus, links vom Weg
     hs.roomKind = kind || 'wohn';
     if (kind) ensureRoom(hs);
-    if (kind === 'wohn') world.maps[hs.room].objects.push(makeObj('item', 5.5 * T, 7.75 * T, { item: 'fleisch', count: 2 }), makeObj('clock', 5.5 * T, 3.75 * T));   // Standuhr: Tag ↔ Nacht
+    if (kind === 'wohn') world.maps[hs.room].objects.push(makeObj('item', 5.5 * T, 7.75 * T, { item: 'fleisch', count: 2 }), makeObj('clock', 5.5 * T, 3.75 * T), makeObj('calendar', 6.5 * T, 2.75 * T));   // Standuhr: Tag ↔ Nacht · Kalender: Sommer ↔ Winter
     if (ty < 24) for (let y = ty + 1; y < 24; y++) setTile(tx, y, 1);
     else {
       // untere Häuser: Weg von der Tür nach unten und dann zur Hauptstrasse
@@ -1002,7 +1012,13 @@ function demoWorld() {
   for (const [tx, ty] of [[23, 22], [28, 22], [38, 22], [43, 22], [23, 31], [28, 31], [43, 31], [31, 19], [35, 19], [50, 19], [42, 16]]) add('flowers', tx, ty);
 
   // Personen – Valentina & Martin zeigen das Variablen-System
-  add('npc', 27, 26, {
+  const demoSet = (npc, id, opt) => {   // gezeichnetes Spriteset (demo-sprites.js) – Standard bleibt wählbar
+    if (typeof DEMO_SPRITES === 'undefined' || !DEMO_SPRITES[id]) return;
+    world.sprites[id] = { ...JSON.parse(JSON.stringify(DEMO_SPRITES[id])), owner: npc.id, ...opt };
+    npc.sprite = id;
+  };
+  world.sprites = {};
+  const valentina = add('npc', 27, 26, {
     name: 'Valentina', body: 'frau', color: '#d9534f', hair: '#6b4423', skin: SKINS[0], wander: true,
     vars: [{ name: 'zustand', value: '0' }],
     dialogs: [
@@ -1038,7 +1054,8 @@ function demoWorld() {
       newNode(['Fang mich doch!', 'Haha, viel zu langsam!', 'Hinter dem Laden wachsen übrigens Erdbeeren.']),
     ],
   });
-  add('npc', 27, 33, {
+  demoSet(valentina, 'demoValentina', { size: 1.15, arms: 0.4, eyes: 0.5 });
+  const luisa = add('npc', 27, 33, {
     name: 'Luisa', body: 'maedchen', color: '#d95b9a', hair: '#c98b3c', skin: SKINS[0], wander: true,
     talk: flowTalk([
       { type: 'say', lines: ['Ich liebe Blumen!', 'Aus drei Blumen kann man an der Werkbank einen Strauss binden.'] },
@@ -1051,6 +1068,7 @@ function demoWorld() {
       { type: 'say', lines: ['So, jetzt sehen ihn alle!'] }],
       { cond: '@q_luisa == 2', lines: ['Mein Blumenstrauss duftet so gut!'] }),
   });
+  demoSet(luisa, 'demoLuisa', { size: 1.15, arms: 0.9, eyes: 0.7 });
   add('npc', 34, 6, { name: 'Wache Bruno', color: '#5b6c8f', hair: '#2b2b2b', skin: SKINS[3],
     talk: flowTalk([
       { type: 'say', lines: ['Halt!', 'Weiter nördlich beginnt der Dunkelwald.'] },
@@ -1121,7 +1139,7 @@ function demoWorld() {
   }
   world.player = { type: 'player', id: 0, map: 'main', x: 33 * T, y: 28.6 * T, color: '#3f6fd9', hair: '#3b2a20', skin: SKINS[0] };
   world.name = 'Beispielwelt';
-  world.settings = { tutorial: true };   // Beispielwelt: Tutorial an
+  world.settings = { tutorial: true, demo: GAME_VERSION };   // Beispielwelt: Tutorial an; demo = Version, mit der sie erstellt wurde
   // Weltvariable „Ansehen im Dorf“: steigt, wenn man hilft – wird oben im Spiel angezeigt
   world.globals = ['$ansehen', '$nachricht']; world.globalVals = { '$ansehen': '0' }; world.globalHud = { '$ansehen': 'Ansehen im Dorf' };
   return applyDemoAudio(serialize());
@@ -1576,6 +1594,7 @@ function findInteract() {
   let best = null, bd = Infinity;
   const inv = modOn('inv');
   const take = (d, it) => { if (!inv && INV_KINDS.has(it.kind)) return; if (d < bd) { bd = d; best = it; } };
+  if (typeof sleeping === 'function' && sleeping()) return null;   // im Bett: nichts anderes
   for (const o of map.objects) {
     if (isTaken(o)) continue;
     if (TALKERS.has(o.type)) {
@@ -1598,9 +1617,9 @@ function findInteract() {
     } else if (o.type === 'gate') {
       const d = edgeDistance(o);
       if (d < TALK_RANGE) take(d, { kind: 'gate', o });
-    } else if (o.type === 'clock') {
+    } else if (o.type === 'clock' || o.type === 'calendar' || o.type === 'bed') {
       const d = edgeDistance(o);
-      if (d < TALK_RANGE) take(d, { kind: 'clock', o });
+      if (d < TALK_RANGE) take(d, { kind: o.type, o });
     } else if (o.type === 'radio') {
       const d = edgeDistance(o);
       if (d < TALK_RANGE) take(d, { kind: 'radio', o });
@@ -1667,6 +1686,8 @@ function interactIcon(it) {
     case 'robot': return '⚙';
     case 'radio': return '♪';
     case 'clock': return nightLevel() < 0.5 ? '☾' : '☀';
+    case 'bed': return nightLevel() < 0.5 ? '☾' : '☀';
+    case 'calendar': return seasonWinter() ? '☀' : '❄';
     case 'gate': return gateOpen(it.o) ? '✕' : it.o.code ? '🔒' : '↔';
   }
   return null;
@@ -1746,6 +1767,8 @@ function interactLabel(it) {
   if (it.kind === 'radio') return radioOn(it.o) ? 'Ausschalten' : 'Einschalten';
   if (it.kind === 'gate') return gateOpen(it.o) ? 'Schliessen' : 'Öffnen';
   if (it.kind === 'clock') return nightLevel() < 0.5 ? 'Nacht' : 'Tag';
+  if (it.kind === 'bed') return 'Schlafen';
+  if (it.kind === 'calendar') return seasonWinter() ? 'Sommer' : 'Winter';
   if (it.kind === 'gather') return ['berrybush', 'turnip', 'flowers', 'mushroom', 'hay', 'bush'].includes(it.o.type) ? 'Ernten' : 'Aufheben';
   return INTERACT_LABELS[it.kind] || '';
 }
@@ -1776,6 +1799,8 @@ function doInteract() {
     case 'door': enterRoom(it.o); break;
     case 'exit': exitRoom(); break;
     case 'clock': dayToggle(); sfx('door'); break;
+    case 'bed': sleepIn(it.o); break;   // Bett: schlafen bis zum Morgen bzw. zur Nacht
+    case 'calendar': calendarToggle(); sfx('door'); break;   // Kalender: Sommer ↔ Winter
     case 'gate': gateUse(it.o); break;   // Standuhr: Tag ↔ Nacht
     case 'robot': openProgram(it.o); break;   // Roboter-Fenster: programmieren, aufladen, geben
     case 'craft': openInventory(it.o.type === 'campfire' ? 'feuer' : 'werkbank'); break;
@@ -1828,7 +1853,7 @@ function update(dt) {
       elDHint.style.visibility = done || (dialog.stage === 'quest' && typed) ? 'visible' : 'hidden';
       const more = dialog.i < dialog.lines.length - 1 || ((dialog.stage === 'lines' || dialog.stage === 'quest' || dialog.stage === 'trade') && dialog.node && gLink(dialog.g, dialog.node.id, 'out'));
       elDHint.textContent = dialog.stage === 'quest' && !dialog.qDone ? (dialog.qPhase === 'reward' ? 'Leertaste halten = abholen · Esc = später' : 'Leertaste halten = abgeben · Esc = später') : more ? 'Leertaste ▶' : 'Leertaste ✕';
-    } else if (invOpen || p._fish || (typeof tutBlocking === 'function' && tutBlocking())) {
+    } else if (invOpen || p._fish || sleeping() || (typeof tutBlocking === 'function' && tutBlocking())) {
       // Inventar offen / beim Angeln / Tutorial-Fenster: nicht laufen
     } else if (ix || iy) {
       if (typeof tutWalk === 'function') tutWalk(dt, ix, iy);
@@ -1966,16 +1991,19 @@ function screenToWorld(sx, sy) {
   return { x: cam.x + (sx - W / 2) / cam.zoom, y: cam.y + (sy - H / 2) / cam.zoom };
 }
 
+let TP = TILES;   // Bodenfarben (im Schnee: TILES_SNOW aus snow.js)
 function drawGround(tx0, ty0, tx1, ty1) {
-  ctx.fillStyle = TILES[0].fill;
+  TP = typeof snowy === 'function' && snowy() ? TILES_SNOW : TILES;
+  const winter = TP !== TILES;
+  ctx.fillStyle = TP[0].fill;
   ctx.fillRect(0, 0, map.w * T, map.h * T);
-  ctx.fillStyle = 'rgba(255,255,255,0.05)';
+  ctx.fillStyle = winter ? 'rgba(170,195,220,0.16)' : 'rgba(255,255,255,0.05)';
   ctx.beginPath();
   for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) {
     if (tileAt(tx, ty) === 0 && hash2(tx * 3, ty * 7) > 0.86) { ctx.moveTo(tx * T + 44, ty * T + 24); ctx.ellipse(tx * T + 24, ty * T + 24, 20, 12, 0, 0, Math.PI * 2); }
   }
   ctx.fill();
-  ctx.strokeStyle = '#78ae5a'; ctx.lineWidth = 2; ctx.lineCap = 'round';
+  ctx.strokeStyle = winter ? 'rgba(150,175,200,0.35)' : '#78ae5a'; ctx.lineWidth = 2; ctx.lineCap = 'round';   // Grasbüschel (im Schnee: kleine Schneewellen)
   ctx.beginPath();
   for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) {
     if (tileAt(tx, ty) === 0 && hash2(tx, ty) < 0.4) {
@@ -2030,7 +2058,7 @@ function drawGround(tx0, ty0, tx1, ty1) {
 }
 
 function drawTerrain(t, tx0, ty0, tx1, ty1) {
-  const def = TILES[t], R = 14, I = 4, S = T + 0.6;
+  const def = TP[t], R = 14, I = 4, S = T + 0.6;
   // Wände gelten als "gleich", damit Böden bündig an Mauern anschliessen
   // Strand: Wasser hat zum Sand hin keinen Rand; Sand zeigt zum Wasser seinen Rand
   const same = (x, y) => { const v = tileAt(x, y); return v === -1 || v === t || v === WALL || softPair(t, v) || (t === 3 && v === 2); };
@@ -2090,9 +2118,9 @@ function blendSoftEdges(tx0, ty0, tx1, ty1) {
       const x = (tx + 1) * T, top = ty * T, bot = (ty + 1) * T + 0.6;   // +0.6 = Kachel-Überlappung wie in drawTerrain
       const tb = !sameAs(a, tx, ty - 1) || !sameAs(r, tx + 1, ty - 1);
       const bb = !sameAs(a, tx, ty + 1) || !sameAs(r, tx + 1, ty + 1);
-      grad(x - B, top + (tb ? I : 0), x + B, bot - (bb ? I : 0), TILES[a].fill, TILES[r].fill, true);
-      if (tb) grad(x - I, top, x + I, top + I, TILES[a].edge, TILES[r].edge, true);
-      if (bb) grad(x - I, bot - I, x + I, bot, TILES[a].edge, TILES[r].edge, true);
+      grad(x - B, top + (tb ? I : 0), x + B, bot - (bb ? I : 0), TP[a].fill, TP[r].fill, true);
+      if (tb) grad(x - I, top, x + I, top + I, TP[a].edge, TP[r].edge, true);
+      if (bb) grad(x - I, bot - I, x + I, bot, TP[a].edge, TP[r].edge, true);
     }
     // waagrechte Grenze zum unteren Nachbarn
     const d = tileAt(tx, ty + 1);
@@ -2100,9 +2128,9 @@ function blendSoftEdges(tx0, ty0, tx1, ty1) {
       const y = (ty + 1) * T, left = tx * T, right = (tx + 1) * T + 0.6;
       const lb = !sameAs(a, tx - 1, ty) || !sameAs(d, tx - 1, ty + 1);
       const rb = !sameAs(a, tx + 1, ty) || !sameAs(d, tx + 1, ty + 1);
-      grad(left + (lb ? I : 0), y - B, right - (rb ? I : 0), y + B, TILES[a].fill, TILES[d].fill, false);
-      if (lb) grad(left, y - I, left + I, y + I, TILES[a].edge, TILES[d].edge, false);
-      if (rb) grad(right - I, y - I, right, y + I, TILES[a].edge, TILES[d].edge, false);
+      grad(left + (lb ? I : 0), y - B, right - (rb ? I : 0), y + B, TP[a].fill, TP[d].fill, false);
+      if (lb) grad(left, y - I, left + I, y + I, TP[a].edge, TP[d].edge, false);
+      if (rb) grad(right - I, y - I, right, y + I, TP[a].edge, TP[d].edge, false);
     }
   }
   // Ecken: wo 3 Kacheln gleich sind und 1 anders, fehlt zwischen den beiden Verläufen ein Viertel → runder Verlauf
@@ -2113,14 +2141,14 @@ function blendSoftEdges(tx0, ty0, tx1, ty1) {
     if (odd.length !== 1) continue;
     const o = odd[0], m = q[3 - o];
     if (q.some((v, i) => i !== o && v !== m) || !softPair(q[o], m)) continue;
-    const ca = hex(TILES[q[o]].fill), cb = hex(TILES[m].fill);
+    const ca = hex(TP[q[o]].fill), cb = hex(TP[m].fill);
     const mid = ca.map((v, i) => Math.round((v + cb[i]) / 2));
     const X = tx * T, Y = ty * T, sx = (3 - o) % 2 ? 1 : -1, sy = 3 - o >= 2 ? 1 : -1;
     const g = ctx.createRadialGradient(X, Y, 0, X, Y, B);
     g.addColorStop(0, `rgb(${mid})`); g.addColorStop(1, `rgb(${cb})`);
     ctx.fillStyle = g; ctx.fillRect(sx > 0 ? X : X - B, sy > 0 ? Y : Y - B, B, B);
     // im Viertel der einzelnen Kachel überlappen sich beide Verläufe → diagonal teilen
-    const ox = -sx, oy = -sy, fa = TILES[q[o]].fill, fm = TILES[m].fill;
+    const ox = -sx, oy = -sy, fa = TP[q[o]].fill, fm = TP[m].fill;
     const tri = (pts, x0, y0, x1, y1) => {
       const lg = ctx.createLinearGradient(x0, y0, x1, y1);
       lg.addColorStop(0, fa); lg.addColorStop(1, fm);
@@ -2138,7 +2166,7 @@ function blendSoftEdges(tx0, ty0, tx1, ty1) {
 // genau in die Form der Aussparung – sonst sähe man dort Gras)
 function drawShoreCorners(tx0, ty0, tx1, ty1) {
   const R = 14, S = T + 0.6, W = 3;
-  ctx.fillStyle = TILES[W].fill; ctx.beginPath();
+  ctx.fillStyle = TP[W].fill; ctx.beginPath();
   for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) {
     if (tileAt(tx, ty) !== 2) continue;
     const u = tileAt(tx, ty - 1) === W, d = tileAt(tx, ty + 1) === W, l = tileAt(tx - 1, ty) === W, r = tileAt(tx + 1, ty) === W;
@@ -2176,12 +2204,12 @@ function drawDiagonalJoins(tx0, ty0, tx1, ty1) {
       return [cx, cy, a0, v === 3 ? F + sh : F];   // Wasser liegt 0.6 über dem Sandrand → Ring innen gleich dünner
     });
     // Belag: Box minus die beiden Kreisviertel (evenodd, keine Clip-Kanten)
-    ctx.fillStyle = TILES[t].fill; ctx.beginPath();
+    ctx.fillStyle = TP[t].fill; ctx.beginPath();
     ctx.rect(X - F, Y - F, 2 * F + sh, 2 * F + sh);
     for (const [cx, cy, a0] of quads) { ctx.moveTo(cx, cy); ctx.arc(cx, cy, G, a0, a0 + h); ctx.closePath(); }
     ctx.fill('evenodd');
     // Randring je Viertel (innen bleibt, was schon da ist: Wasser, Gras …)
-    ctx.fillStyle = TILES[t].edge;
+    ctx.fillStyle = TP[t].edge;
     for (const [cx, cy, a0, fi] of quads) {
       ctx.beginPath(); ctx.arc(cx, cy, G, a0, a0 + h); ctx.arc(cx, cy, fi, a0 + h, a0, true); ctx.closePath(); ctx.fill();
     }
@@ -2312,6 +2340,7 @@ function render() {
     else DEFS[o.type].draw(ctx, o);
   }
 
+  if (typeof drawSnowfall === 'function') drawSnowfall();   // Schneefall
   if (mode === 'play') drawNight(list);          // Tag / Nacht (Namen und Hinweise bleiben gut lesbar)
   if (mode === 'play') drawQuestMarkers(list);   // unter den Namen: das Schild deckt das Zeichen zu, wenn man näher kommt
   // Namen / Sprechblasen-Hinweis
@@ -2767,7 +2796,7 @@ const TOOLS = [
   ...TILES.map((t, i) => ({ id: 't' + i, label: t.name, cat: 'boden', tile: i })),
   ...['tree', 'pine', 'bush', 'rock', 'flowers'].map(id => ({ id, cat: 'natur' })),
   ...['house', 'fence', 'gate', 'well', 'lamp', 'sign', 'workbench'].map(id => ({ id, cat: 'bauten' })),
-  ...['table', 'chair', 'bed', 'shelf', 'counter', 'barrel', 'chest', 'fireplace', 'rug', 'plant', 'anvil', 'painting', 'strauss', 'radio', 'clock'].map(id => ({ id, cat: 'moebel' })),
+  ...['table', 'chair', 'bed', 'shelf', 'counter', 'barrel', 'chest', 'fireplace', 'rug', 'plant', 'anvil', 'painting', 'strauss', 'radio', 'clock', 'calendar'].map(id => ({ id, cat: 'moebel' })),
   ...['log', 'pebbles', 'berrybush', 'turnip', 'mushroom', 'hay', 'item'].map(id => ({ id, cat: 'sammeln' })),
   ...['cow', 'donkey', 'rabbit', 'cat'].map(id => ({ id, cat: 'tiere' })),
   { id: 'npc', label: 'Mann', cat: 'figuren' },
@@ -2981,6 +3010,8 @@ function worldSettingsPanel(part) {
     el('div', { class: 'set-title', text: 'Tag und Nacht' }),
     el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: s.dayNight !== false, onchange: e => { pushUndo(); s.dayNight = e.target.checked; scheduleSave(); } }), 'Tag und Nacht'),
     el('button', { class: 'btn solid', style: 'width:100%;margin-bottom:8px', text: (rt && nightLevel() >= 0.5 ? '☾ Jetzt Nacht' : '☀ Jetzt Tag') + ' – wechseln', title: 'Im Spiel: mit E bei einer Standuhr (Möbel)', onclick: () => { daySwitchNow(); buildPalette(); } }),
+    el('div', { class: 'set-title', text: 'Winter' }),
+    el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: !!s.snow, onchange: e => { pushUndo(); s.snow = e.target.checked; if (rt) { delete rt.winter; saveGameSoon(); } scheduleSave(); } }), 'Winter (Schnee)'),
     el('div', { class: 'set-title', text: 'Tutorial' }),
     el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: !!s.tutorial, onchange: e => { pushUndo(); s.tutorial = e.target.checked; scheduleSave(); buildPalette(); } }), 'Tutorial aktiv (Anleitungs-Quests zum Start)'),
     s.tutorial ? el('p', { class: 'hint', text: 'Stand: ' + (typeof tutStatus === 'function' ? tutStatus() : '') }) : null,
@@ -3228,7 +3259,7 @@ function charIcon(o, w = 44, h = 50) {
   // grösste Figur (Mann) ragt ~52 px über und ~4 px unter den Fusspunkt → alle gleich verkleinern, damit nichts abgeschnitten wird
   const k = Math.min(1, (h - 4) / 57);
   const c = cv.getContext('2d'); c.scale(2 * k, 2 * k);
-  drawCharacter(c, { ...o, type: 'npc', id: 0, x: w / 2 / k, y: (h - 2) / k - 4, _dir: { x: 0, y: 1 }, _moving: false });
+  drawCharacter(c, { ...o, size: 1, type: 'npc', id: 0, x: w / 2 / k, y: (h - 2) / k - 4, _dir: { x: 0, y: 1 }, _moving: false });
   return cv;
 }
 function colorRow(label, o, key, palette) {
@@ -3240,6 +3271,18 @@ function colorRow(label, o, key, palette) {
       class: 'sw' + (o[key] === c ? ' active' : ''), style: `background:${c}`, title: c,
       onclick: () => { pushUndo(); o[key] = c; scheduleSave(); buildPanel(true); },
     })), pickr));
+}
+// Grösse und Bewegung der Figur (1 = Standard)
+function sizeRow(o, onChange) {
+  const slider = (label, key, min, max, step) => {
+    const lbl = el('b', { class: 'sz-val', text: String(o[key] ?? 1) });
+    const r = el('input', { type: 'range', min: String(min), max: String(max), step: String(step), value: String(o[key] ?? 1) });
+    r.addEventListener('pointerdown', () => pushUndo());
+    r.addEventListener('input', () => { o[key] = +r.value; lbl.textContent = String(o[key]); scheduleSave(); if (onChange) onChange(); });
+    r.addEventListener('dblclick', () => { pushUndo(); o[key] = 1; r.value = '1'; lbl.textContent = '1'; scheduleSave(); if (onChange) onChange(); });
+    return el('label', { class: 'f sz-row', title: 'Doppelklick = Standard (1)' }, el('span', { class: 'sz-name', text: label }), lbl, r);
+  };
+  return [slider('Grösse', 'size', 0.5, 1.6, 0.05), slider('Arme schwingen', 'arms', 0, 2.5, 0.1), slider('Augen (seitlich)', 'eyes', 0, 2, 0.1)];
 }
 function lookEditor(s) {
   return el('div', {},
@@ -3374,7 +3417,7 @@ $('btnNew').addEventListener('click', () => {
   pushUndo(); load({ ...emptyWorld(), name: name.trim() }); resetRuntime(); closeMenu(); setView('main'); centerCam(); scheduleSave();
 });
 $('btnDemo').addEventListener('click', () => {
-  if (!confirm('Beispielwelt laden? Die aktuelle Welt wird ersetzt. (Rückgängig ist möglich.)')) return;
+  if (!confirm('Beispielwelt (Version ' + GAME_VERSION + ') laden? Die aktuelle Welt wird ersetzt. (Rückgängig ist möglich.)')) return;
   pushUndo(); load(demoWorld()); resetRuntime(); closeMenu(); setView('main'); centerCam(); scheduleSave();
 });
 
@@ -3384,7 +3427,13 @@ const HELP = {
 };
 
 /* ------------------------------------------------------------ Esc-Menü */
-const GAME_VERSION = '0.13c';   // Zahl = Version im Verlauf, Buchstabe = Unterversion (nur im Pausenmenü)
+// Version der geladenen Beispielwelt (klein im Menü); ältere Beispielwelten ohne Angabe
+function demoInfo() {
+  const v = world && world.settings && world.settings.demo;
+  if (v) return (world.name === 'Beispielwelt' ? '' : 'aus Beispielwelt, ') + 'Version ' + v;
+  return world && world.name === 'Beispielwelt' ? 'ältere Version' : '';
+}
+const GAME_VERSION = '0.14';   // Zahl = Version im Verlauf, Buchstabe = Unterversion (nur im Pausenmenü)
 const TEACHER_PDF = 'docs/misGame-Kommentar-Lehrpersonen.pdf';   // Pausenmenü: über der Versionsnummer
 const CONTACT_MAIL = 'adrian.degonda@gmail.com';
 // Aktualisierungsverlauf (Pausenmenü → Version anklicken), neueste zuerst
@@ -3395,6 +3444,11 @@ const CHANGELOG = [
     'Neue Gebäude und Möbel',
     'Teilen von Welten',
     'Multiplayer',
+  ]],
+  ['0.14', [
+    'Schneelandschaft (Kalender wechselt Sommer und Winter) und Schlafen im Bett',
+    'Zeichnen & Scannen: eigene Figuren auf Papier zeichnen und einlesen',
+    'Eigene Sprites: Vorlage drucken und gezeichnete Sprites importieren',
   ]],
   ['0.13', [
     'Radio mit eigenen Liedern (aufstellen, mitnehmen, als Weltmusik tragen)',
@@ -3607,6 +3661,7 @@ function openMenu() {
               el('span', { class: 'cap-lbl', text: 'Aktion' }))),
           link('Alle Tasten', 'keys', 'menu-toggle'),
           world.name && world.name.trim() ? el('div', { class: 'menu-game', text: world.name.trim() }) : null,
+          demoInfo() ? el('div', { class: 'menu-demo', text: demoInfo() }) : null,
           el('div', { class: 'menu-btns' },
               el('button', { class: 'btn primary', onclick: closeMenu }, ico(mode === 'play' ? 'play' : 'pen'), mode === 'play' ? 'Weiterspielen' : 'Weiter bearbeiten'),
             el('div', { class: 'menu-row' },
@@ -3620,6 +3675,7 @@ function openMenu() {
             el('div', { class: 'menu-row' },
               el('button', { class: 'btn solid small', title: 'Leere Welt erstellen (rückgängig möglich)', onclick: () => $('btnNew').click() }, ico('plus'), 'Neue Welt'),
               el('button', { class: 'btn solid small', title: 'Beispielwelt laden (rückgängig möglich)', onclick: () => $('btnDemo').click() }, ico('star'), 'Beispielwelt')),
+            el('div', { class: 'menu-demo right', text: 'Neu laden: Beispielwelt Version ' + GAME_VERSION }),
             el('button', { class: 'btn solid small mp-btn', onclick: () => menuPage('prefs') }, ico('prefs'), 'Einstellungen')),
           el('a', { class: 'menu-doc', href: TEACHER_PDF, download: 'misGame-Kommentar-Lehrpersonen.pdf', target: '_blank', title: 'Anleitung für Lehrpersonen als PDF herunterladen' }, 'Kommentar für Lehrpersonen'),
           el('div', { class: 'menu-foot' }, link('Version ' + GAME_VERSION, 'log'), link('Infos zum Spiel', 'info'))),
