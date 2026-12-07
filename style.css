@@ -1184,3 +1184,45 @@ html.pad .hb-pad { display: flex; flex-direction: column; align-items: center; j
 .sp-sec .sz-row { font-size: 12px; font-weight: 700; margin: 2px 0; }
 .sp-sec .sz-row .sz-val { font-size: 12px; }
 .sp-own-item.new { outline: 3px solid #e0a03c; }
+.sp-own-item { position: relative; flex-direction: column; gap: 4px; }
+.sp-own-item img { min-height: 0; flex: 1; object-fit: contain; }
+.sp-own-name { font-size: 11px; font-weight: 700; color: var(--ink); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sheet-card { background: #fbfaf6; width: 96%; height: 92%; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.sheet-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 112px 1fr 300px; gap: 12px; }
+.sheet-tools { display: flex; flex-direction: column; gap: 4px; }
+.sheet-er { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 700; margin-top: 6px; }
+.sheet-er input { width: 100%; }
+.sheet-wrap { min-height: 0; min-width: 0; display: flex; align-items: flex-start; justify-content: center; overflow: hidden; background: #e8ece2; border-radius: 10px; padding: 8px; }
+.sheet-cv { max-width: 100%; max-height: 100%; box-shadow: 0 2px 10px rgba(0,0,0,0.2); cursor: crosshair; touch-action: none; }
+.sheet-list { overflow: auto; display: flex; flex-direction: column; gap: 8px; }
+.sheet-item { display: grid; grid-template-columns: 72px 1fr; gap: 8px; padding: 8px; border-radius: 10px; background: rgba(0,0,0,0.04); cursor: pointer; border: 2px solid transparent; }
+.sheet-item.on { border-color: #e0a03c; background: #fbf3e4; }
+.sheet-thumb { width: 72px; height: 72px; border-radius: 8px; background: repeating-conic-gradient(#e6e6e6 0 25%, #fff 0 50%) 0 0 / 12px 12px; }
+.sheet-item-r { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 12px; }
+.sheet-row { display: flex; align-items: center; gap: 6px; }
+.sheet-row input[type=text] { flex: 1; min-width: 0; font: inherit; font-weight: 700; padding: 4px 6px; border: 1px solid #d4d8cc; border-radius: 6px; }
+.sheet-tol input { flex: 1; min-width: 0; }
+.sheet-tolv { width: 2.2em; text-align: right; font-variant-numeric: tabular-nums; }
+.sp-own-grp { display: flex; flex-direction: column; gap: 4px; padding: 4px; border-radius: 10px; background: rgba(0,0,0,0.035); }
+.sp-own-row { display: grid; grid-template-columns: auto 1fr; gap: 4px; }
+.sp-tool.sp-ico { justify-content: center; padding: 7px 6px; }
+.sp-fbtns .sp-body-pick { margin: 0 0 0 4px; align-items: center; }
+.sp-fbtns .rs-check { display: inline-flex; align-items: center; gap: 6px; margin: 0; line-height: 1; }
+.sp-own-row .sp-tool { gap: 3px; padding: 7px 4px; min-width: 0; }
+.sp-own-row .sp-tool i { width: 16px; font-size: 14px; }
+.sp-own-grp .sp-tool { padding-left: 6px; padding-right: 4px; }
+.sp-own-item { position: relative; }
+.sp-own-acts { position: absolute; top: 4px; right: 4px; display: flex; gap: 2px; opacity: 0; transition: opacity .12s; }
+.sp-own-item:hover .sp-own-acts, .sp-own-item:focus-within .sp-own-acts { opacity: 1; }
+.sp-own-acts .sp-lbtn { background: rgba(255,255,255,0.92); border-radius: 6px; box-shadow: 0 1px 3px rgba(0,0,0,0.15); }
+.sp-lbtn.danger { color: #c0392b; }
+.sp-lgap { visibility: hidden; }
+.ie-ov { z-index: 7; }
+.ie-card { background: #fbfaf6; width: min(900px, 94%); height: min(640px, 90%); padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.ie-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 250px; gap: 12px; }
+.ie-wrap { min-height: 0; display: flex; align-items: center; justify-content: center; border-radius: 10px; background: repeating-conic-gradient(#e6e6e6 0 25%, #fff 0 50%) 0 0 / 16px 16px; padding: 10px; overflow: hidden; }
+.ie-cv { cursor: crosshair; touch-action: none; box-shadow: 0 0 0 1px rgba(0,0,0,0.12); }
+.ie-side { display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
+.ie-side .btn { width: 100%; }
+.sp-layer .sp-lbtn { font-size: 12px; }
+.sp-own-acts .sp-lbtn { font-size: 13px; opacity: .9; padding: 3px 6px; }

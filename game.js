@@ -997,7 +997,7 @@ function demoWorld() {
   }
   objs.push(makeObj('well', 33 * T, 25.3 * T, { v: 0.5 }));
   for (const [tx, ty] of [[29, 21], [36, 21], [29, 28], [36, 28]]) add('lamp', tx, ty);
-  add('sign', 34, 29, { title: 'Herzlich\nwillkommen', lines: ['Willkommen in der Beispielwelt!', 'Nordwest: Taverne  ·  Südwest: Laden  ·  Osten: Froschteich', 'Bitte nicht die Blumen zertrampeln.', 'Alles, was du hier siehst, kannst du selber nachbauen.'] });
+  add('sign', 34, 29, { title: 'Herzlich\nwillkommen', lines: ['Willkommen in der Demo!', 'Nordwest: Taverne  ·  Südwest: Laden  ·  Osten: Froschteich', 'Bitte nicht die Blumen zertrampeln.', 'Alles, was du hier siehst, kannst du selber nachbauen.'] });
   // Radio auf einem Tisch beim Schild: Nadal, Roda Mulin (nur in der Nähe) · eingebaute Hintergrundmusik
   const radioTable = add('table', 36, 31);
   add('radio', 36, 31, { vol: 0.5, songs: [{ src: 'music/nadal.m4a', name: 'Nadal' }, { src: 'music/roda-mulin.m4a', name: 'Roda Mulin' }, { syn: 'dorf', name: 'Hintergrundmusik' }] }).y = radioTable.y + 1;
@@ -1138,7 +1138,7 @@ function demoWorld() {
     objs.push(makeObj(type, x, y, { v: r() }));
   }
   world.player = { type: 'player', id: 0, map: 'main', x: 33 * T, y: 28.6 * T, color: '#3f6fd9', hair: '#3b2a20', skin: SKINS[0] };
-  world.name = 'Beispielwelt';
+  world.name = 'Demo';
   world.settings = { tutorial: true, demo: GAME_VERSION };   // Beispielwelt: Tutorial an; demo = Version, mit der sie erstellt wurde
   // Weltvariable „Ansehen im Dorf“: steigt, wenn man hilft – wird oben im Spiel angezeigt
   world.globals = ['$ansehen', '$nachricht']; world.globalVals = { '$ansehen': '0' }; world.globalHud = { '$ansehen': 'Ansehen im Dorf' };
@@ -3417,7 +3417,7 @@ $('btnNew').addEventListener('click', () => {
   pushUndo(); load({ ...emptyWorld(), name: name.trim() }); resetRuntime(); closeMenu(); setView('main'); centerCam(); scheduleSave();
 });
 $('btnDemo').addEventListener('click', () => {
-  if (!confirm('Beispielwelt (Version ' + GAME_VERSION + ') laden? Die aktuelle Welt wird ersetzt. (Rückgängig ist möglich.)')) return;
+  if (!confirm('Demo (Version ' + GAME_VERSION + ') laden? Die aktuelle Welt wird ersetzt. (Rückgängig ist möglich.)')) return;
   pushUndo(); load(demoWorld()); resetRuntime(); closeMenu(); setView('main'); centerCam(); scheduleSave();
 });
 
@@ -3427,13 +3427,14 @@ const HELP = {
 };
 
 /* ------------------------------------------------------------ Esc-Menü */
-// Version der geladenen Beispielwelt (klein im Menü); ältere Beispielwelten ohne Angabe
+const DEMO_NAMES = ['Demo', 'Beispielwelt'];   // früher hiess die Demo „Beispielwelt“
+// Version der geladenen Demo (klein im Menü); ältere Beispielwelten ohne Angabe
 function demoInfo() {
   const v = world && world.settings && world.settings.demo;
-  if (v) return (world.name === 'Beispielwelt' ? '' : 'aus Beispielwelt, ') + 'Version ' + v;
-  return world && world.name === 'Beispielwelt' ? 'ältere Version' : '';
+  if (v) return (DEMO_NAMES.includes(world.name) ? '' : 'aus Demo, ') + 'Version ' + v;
+  return world && DEMO_NAMES.includes(world.name) ? 'ältere Version' : '';
 }
-const GAME_VERSION = '0.14';   // Zahl = Version im Verlauf, Buchstabe = Unterversion (nur im Pausenmenü)
+const GAME_VERSION = '0.14b';   // Zahl = Version im Verlauf, Buchstabe = Unterversion (nur im Pausenmenü)
 const TEACHER_PDF = 'docs/misGame-Kommentar-Lehrpersonen.pdf';   // Pausenmenü: über der Versionsnummer
 const CONTACT_MAIL = 'adrian.degonda@gmail.com';
 // Aktualisierungsverlauf (Pausenmenü → Version anklicken), neueste zuerst
@@ -3674,8 +3675,8 @@ function openMenu() {
             world.shared ? el('div', { class: 'menu-shared', text: 'Geteiltes Spiel – Exportieren und Weiterteilen ist nicht möglich.' }) : null,
             el('div', { class: 'menu-row' },
               el('button', { class: 'btn solid small', title: 'Leere Welt erstellen (rückgängig möglich)', onclick: () => $('btnNew').click() }, ico('plus'), 'Neue Welt'),
-              el('button', { class: 'btn solid small', title: 'Beispielwelt laden (rückgängig möglich)', onclick: () => $('btnDemo').click() }, ico('star'), 'Beispielwelt')),
-            el('div', { class: 'menu-demo right', text: 'Neu laden: Beispielwelt Version ' + GAME_VERSION }),
+              el('button', { class: 'btn solid small', title: 'Demo laden (rückgängig möglich)', onclick: () => $('btnDemo').click() }, ico('star'), 'Demo')),
+            el('div', { class: 'menu-demo right', text: 'Neu laden: Demo Version ' + GAME_VERSION }),
             el('button', { class: 'btn solid small mp-btn', onclick: () => menuPage('prefs') }, ico('prefs'), 'Einstellungen')),
           el('a', { class: 'menu-doc', href: TEACHER_PDF, download: 'misGame-Kommentar-Lehrpersonen.pdf', target: '_blank', title: 'Anleitung für Lehrpersonen als PDF herunterladen' }, 'Kommentar für Lehrpersonen'),
           el('div', { class: 'menu-foot' }, link('Version ' + GAME_VERSION, 'log'), link('Infos zum Spiel', 'info'))),
@@ -3690,7 +3691,7 @@ function openMenu() {
           el('div', { class: 'menu-info' },
             el('div', { class: 'mc-title', text: 'Entwicklung' }),
             el('p', {}, 'Adrian Degonda (', el('a', { href: 'mailto:' + CONTACT_MAIL, text: CONTACT_MAIL }), ')'),
-            el('div', { class: 'info-head', text: 'Beispielwelt' }),
+            el('div', { class: 'info-head', text: 'Demo' }),
             el('div', { class: 'mc-title', text: 'Musik' }),
             el('p', { text: 'Nadal (Gion Andrea Casanova, arr. Michael Cadruvi)' }),
             el('p', { text: 'Roda Mulin (Jetz singe mer eis)' }),

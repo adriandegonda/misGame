@@ -272,10 +272,12 @@ function loadImageFile(file) {
       const im = new Image();
       im.onerror = () => rej(new Error('Bild konnte nicht gelesen werden'));
       im.onload = () => {
+        // Grösse in der Figur: höchstens so gross wie das Sprite-Bild; gespeichert mit bis zu 5-facher Auflösung (scharf beim Zoomen)
         const k = Math.min(1, SPR_W / im.naturalWidth, SPR_H / im.naturalHeight);
-        const w = Math.max(1, Math.round(im.naturalWidth * k)), h = Math.max(1, Math.round(im.naturalHeight * k));
-        const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
-        cv.getContext('2d').drawImage(im, 0, 0, w, h);
+        const w = im.naturalWidth * k, h = im.naturalHeight * k;
+        const q = Math.min(im.naturalWidth / w, 5);
+        const cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(w * q)); cv.height = Math.max(1, Math.round(h * q));
+        const c = cv.getContext('2d'); c.imageSmoothingQuality = 'high'; c.drawImage(im, 0, 0, cv.width, cv.height);
         res({ src: cv.toDataURL('image/png'), w, h });
       };
       im.src = fr.result;
@@ -362,15 +364,14 @@ function openSpriteEditor(id, onClose) {
   file1.addEventListener('change', async () => {
     const f = file1.files[0]; file1.value = '';
     if (!f) return;
-    toast('Wird eingelesen …', 900);
     try {
-      const r = scanSingleProcess(await scanLoadImage(f));
-      if (r.err) { alert(r.err); return; }
-      const lib = world.spriteLib || (world.spriteLib = []);
-      for (const im of r.imgs) if (!lib.some(x => x.src === im.src)) lib.unshift(im);
-      scheduleSave();
-      if (r.imgs.length === 1) { insertOwnImage(r.imgs[0]); toast('Sprite eingelesen und eingefügt', 1400); }
-      else openOwnImages(r.imgs.map(x => x.src));
+      openSheetImport(await scanLoadImage(f), $('spriteModal'), imgs => {
+        const lib = world.spriteLib || (world.spriteLib = []);
+        for (const im of imgs) lib.unshift(im);
+        scheduleSave();
+        if (imgs.length === 1) { insertOwnImage(imgs[0]); toast('„' + imgs[0].name + '“ importiert und eingefügt', 1400); }
+        else openOwnImages(imgs.map(x => x.src));
+      });
     } catch (e) { alert(e.message); }
   });
   const m = el('div', { class: 'modal', id: 'spriteModal' },
@@ -397,7 +398,7 @@ function openSpriteEditor(id, onClose) {
               el('button', { class: 'sp-zbtn', text: '+', title: 'Vergrössern (auch Strg/Cmd + Mausrad)', onclick: () => setZoom(spEd.z * 1.5) }))),
           el('div', { class: 'sp-frames', id: 'spFrames' })),
         el('div', { class: 'sp-side' },
-          el('div', { class: 'sp-sec' }, el('div', { class: 'gt-title', text: 'Vorschau' }), sp.parts ? el('div', { id: 'spBody' }) : '', el('canvas', { id: 'spPreview', width: 320, height: 150 }), el('div', { id: 'spPrevCtl' })),
+          el('div', { class: 'sp-sec' }, el('div', { class: 'gt-title', text: 'Vorschau' }), el('canvas', { id: 'spPreview', width: 320, height: 150 }), el('div', { id: 'spPrevCtl' })),
           el('div', { class: 'sp-sec', id: 'spProps' }),
           el('div', { class: 'sp-sec', id: 'spLayers' }))),
       file, file1));
@@ -405,7 +406,7 @@ function openSpriteEditor(id, onClose) {
   const cv = $('spCanvas');
   cv.width = sp.w * SPR_ZOOM; cv.height = sp.h * SPR_ZOOM;
   bindSpriteCanvas(cv);
-  renderSpriteTools(); renderSpriteStrip(); renderSpriteProps(); renderPreviewCtl(); renderBodyPick();
+  renderSpriteTools(); renderSpriteStrip(); renderSpriteProps(); renderPreviewCtl();
   bindZoom(cv);
   drawSpriteEditor();
   const loop = () => { if (!spEd) return; drawSpritePreview(); spEd.raf = requestAnimationFrame(loop); };
@@ -440,10 +441,11 @@ function renderSpriteTools() {
       el('i', { text: icon }), el('span', { text: label.split(' (')[0] })));
   }
   box.append(el('button', { class: 'sp-tool', title: 'Bild aus Datei laden', onclick: () => $('spFile').click() }, el('i', { text: '🖼' }), el('span', { text: 'Bild laden' })));
-  box.append(el('button', { class: 'sp-tool', title: 'Ein Bild einfügen, das schon einmal hochgeladen oder eingescannt wurde', onclick: openOwnImages }, el('i', { text: '🗂' }), el('span', { text: 'Eigener Sprite' })));
-  box.append(
-    el('button', { class: 'sp-tool', title: 'Vorlage für einzelne Sprites herunterladen (A4, zwei Plätze) – ausdrucken und zeichnen', onclick: scanDownloadSingle }, el('i', { text: '⬇' }), el('span', { text: 'Export' })),
-    el('button', { class: 'sp-tool', title: 'Gezeichnete Vorlage einlesen (Foto oder Scan) – die Sprites kommen zu „Eigener Sprite“', onclick: () => $('spFile1').click() }, el('i', { text: '📷' }), el('span', { text: 'Import' })));
+  box.append(el('div', { class: 'sp-own-grp' },
+    el('button', { class: 'sp-tool', title: 'Ein Bild einfügen, das schon einmal hochgeladen, eingescannt oder importiert wurde', onclick: openOwnImages }, el('i', { text: '🗂' }), el('span', { text: 'Eigener Sprite' })),
+    el('div', { class: 'sp-own-row' },
+      el('button', { class: 'sp-tool sp-ico', title: 'Export: Vorlage für einzelne Sprites herunterladen (A4) – ausdrucken und zeichnen', onclick: scanDownloadSingle }, el('i', { text: '⬇' })),
+      el('button', { class: 'sp-tool', title: 'Blatt einlesen (Foto oder Scan): Sprites markieren, benennen und importieren', onclick: () => $('spFile1').click() }, el('i', { text: '📷' }), el('span', { text: 'Import' })))));
   box.append(el('div', { class: 'gt-title', text: 'Ablage' }));
   box.append(el('button', { class: 'sp-tool', title: 'Ausgewählte Formen/Bilder kopieren (Strg/Cmd+C)', onclick: spCopy }, el('i', { text: '⧉' }), el('span', { text: 'Kopieren' })));
   box.append(el('button', { class: 'sp-tool', title: 'In das aktuelle Teil/Bild einfügen – auch in ein anderes Teil oder Set (Strg/Cmd+V)', disabled: !spClip, onclick: spPaste }, el('i', { text: '📋' }), el('span', { text: 'Einfügen' + (spClip ? ' (' + spClip.length + ')' : '') })));
@@ -483,23 +485,136 @@ function ownImages() {
 }
 function insertOwnImage(im) {
   spSnap();
-  const s = { id: sid(), t: 'image', src: im.src, x: im.x, y: im.y, w: im.w, h: im.h };
+  const r = im.fit ? scanFitInto(spEd.sp, spEd.part, im) : im;
+  const s = { id: sid(), t: 'image', src: im.src, x: r.x, y: r.y, w: r.w, h: r.h };
   curFrame().shapes.push(s);
   spSel(s.id); spEd.tool = 'select';
   spChanged(true); renderSpriteTools();
 }
 // fresh: eben eingelesene Bilder (werden hervorgehoben)
 function openOwnImages(fresh) {
+  const old = $('spriteModal') && $('spriteModal').querySelector('.sp-own'); if (old) old.remove();
   const imgs = ownImages(), isNew = src => Array.isArray(fresh) && fresh.includes(src);
   const close = () => ov.remove();
+  const lib = () => world.spriteLib || (world.spriteLib = []);
+  const reopen = () => { close(); openOwnImages(fresh); };
+  // Bild überall ersetzen bzw. entfernen (eigene Sprites und alle Spritesets)
+  const eachImg = fn => {
+    const walk = arr => { for (let i = arr.length - 1; i >= 0; i--) { const v = arr[i]; if (v.t === 'group') walk(v.shapes); else if (v.t === 'image') fn(v, arr, i); } };
+    for (const sp of Object.values(sprites())) {
+      if (sp.parts) { for (const f of Object.values(sp.parts)) walk(f.shapes); for (const l of Object.values(sp.alt || {})) l.forEach(f => walk(f.shapes)); }
+      else for (const l of Object.values(sp.anims || {})) l.forEach(f => walk(f.shapes));
+    }
+  };
+  const act = (ev, fn) => { ev.stopPropagation(); fn(); };
+  const edit = im => openImageEdit(im.src, src => {
+    spSnap();
+    const was = im.src;
+    for (const x of lib()) if (x.src === was) x.src = src;
+    eachImg(v => { if (v.src === was) v.src = src; });
+    if (Array.isArray(fresh)) fresh = fresh.map(x => (x === was ? src : x));
+    spChanged(true); reopen();
+  });
+  const dup = im => { lib().unshift({ t: 'image', src: im.src, x: im.x, y: im.y, w: im.w, h: im.h, fit: im.fit, name: (im.name || 'Bild') + ' Kopie' }); scheduleSave(); reopen(); };
+  const del = im => {
+    let n = 0; eachImg(v => { if (v.src === im.src) n++; });
+    if (!confirm(n ? `Dieses Bild wird in ${n} Ebene${n > 1 ? 'n' : ''} verwendet und dort auch gelöscht. Trotzdem löschen?` : `„${im.name || 'Bild'}“ löschen?`)) return;
+    spSnap();
+    world.spriteLib = lib().filter(x => x.src !== im.src);
+    eachImg((v, arr, i) => { if (v.src === im.src) arr.splice(i, 1); });
+    spSel(null); spChanged(true); reopen();
+  };
   const ov = el('div', { class: 'sp-own' },
     el('div', { class: 'card sp-own-card' },
       el('div', { class: 'prog-head' }, el('b', { text: '🗂 Eigene Sprites' }),
-        el('p', { class: 'hint', text: Array.isArray(fresh) ? fresh.length + ' Sprites eingelesen (markiert). Bild anklicken, um es einzufügen.' : imgs.length ? 'Bild anklicken, um es einzufügen.' : 'Noch keine Bilder hochgeladen oder eingescannt.' }),
+        el('p', { class: 'hint', text: Array.isArray(fresh) ? fresh.length + ' Sprites eingelesen (markiert). Bild anklicken, um es einzufügen.' : imgs.length ? 'Bild anklicken, um es einzufügen.' : 'Noch keine Bilder hochgeladen, eingescannt oder importiert.' }),
         el('button', { class: 'btn solid', text: 'Schliessen', onclick: close })),
-      el('div', { class: 'sp-own-grid' }, imgs.map(im => el('button', { class: 'sp-own-item' + (isNew(im.src) ? ' new' : ''), title: Math.round(im.w) + ' × ' + Math.round(im.h), onclick: () => { close(); insertOwnImage(im); } }, el('img', { src: im.src }))))));
+      el('div', { class: 'sp-own-grid' }, imgs.map(im => el('div', { class: 'sp-own-item' + (isNew(im.src) ? ' new' : ''), role: 'button', title: im.name || (Math.round(im.w) + ' × ' + Math.round(im.h)), onclick: () => { close(); insertOwnImage(im); } },
+        el('img', { src: im.src }), im.name ? el('span', { class: 'sp-own-name', text: im.name }) : '',
+        el('div', { class: 'sp-own-acts' },
+          el('button', { class: 'sp-lbtn', text: '✎', title: 'Bearbeiten (überall, wo es verwendet wird)', onclick: ev => act(ev, () => edit(im)) }),
+          el('button', { class: 'sp-lbtn', text: '⧉', title: 'Duplizieren', onclick: ev => act(ev, () => dup(im)) }),
+          el('button', { class: 'sp-lbtn danger', text: '✕', title: 'Löschen', onclick: ev => act(ev, () => del(im)) })))))));
   ov.addEventListener('mousedown', e => { if (e.target === ov) close(); });
   $('spriteModal').append(ov);
+}
+
+/* ---------- Bild bearbeiten: radieren, weissen Hintergrund wegrechnen, heller / dunkler ---------- */
+function openImageEdit(src, onSave) {
+  const im = new Image();
+  im.onload = () => {
+    const W = im.naturalWidth, H = im.naturalHeight;
+    const work = document.createElement('canvas'); work.width = W; work.height = H;
+    const wc = work.getContext('2d', { willReadFrequently: true }); wc.drawImage(im, 0, 0);
+    const view = el('canvas', { class: 'ie-cv', width: W, height: H });
+    const vc = view.getContext('2d');
+    const st = { tool: 'erase', r: Math.max(3, Math.round(Math.max(W, H) / 30)), tol: 40, light: 0, hist: [], drag: null };
+    const snap = () => { st.hist.push(wc.getImageData(0, 0, W, H)); if (st.hist.length > 30) st.hist.shift(); };
+    // Helligkeit: -100 (dunkler) … +100 (heller), Durchsichtigkeit bleibt
+    const output = () => {
+      const out = document.createElement('canvas'); out.width = W; out.height = H;
+      const oc = out.getContext('2d'); oc.drawImage(work, 0, 0);
+      if (st.light) {
+        const d = oc.getImageData(0, 0, W, H), a = d.data, k = st.light / 100;
+        for (let i = 0; i < a.length; i += 4) for (let ch = 0; ch < 3; ch++) a[i + ch] = k > 0 ? a[i + ch] + (255 - a[i + ch]) * k : a[i + ch] * (1 + k);
+        oc.putImageData(d, 0, 0);
+      }
+      return out;
+    };
+    const draw = () => { vc.clearRect(0, 0, W, H); vc.drawImage(output(), 0, 0); };
+    const pos = e => { const r = view.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * W, (e.clientY - r.top) / r.height * H]; };
+    const dot = (x0, y0, x1, y1) => {
+      wc.save(); wc.globalCompositeOperation = 'destination-out';
+      wc.lineCap = 'round'; wc.lineWidth = st.r * 2; wc.beginPath(); wc.moveTo(x0, y0); wc.lineTo(x1, y1); wc.stroke();
+      wc.restore(); draw();
+    };
+    view.addEventListener('pointerdown', e => { const [x, y] = pos(e); snap(); st.drag = [x, y]; dot(x, y, x, y); view.setPointerCapture(e.pointerId); });
+    view.addEventListener('pointermove', e => { if (!st.drag) return; const [x, y] = pos(e); dot(st.drag[0], st.drag[1], x, y); st.drag = [x, y]; });
+    view.addEventListener('pointerup', () => { st.drag = null; });
+    const rng = (min, max, val, on, step = 1) => { const r = el('input', { type: 'range', min: String(min), max: String(max), step: String(step), value: String(val) }); r.addEventListener('input', () => on(+r.value)); return r; };
+    const lv = el('span', { class: 'sheet-tolv', text: '0' });
+    const tv = el('span', { class: 'sheet-tolv', text: String(st.tol) });
+    const rv = el('span', { class: 'sheet-tolv', text: String(st.r) });
+    const close = () => { removeEventListener('keydown', onKey, true); ov.remove(); };
+    const undo = () => { const h = st.hist.pop(); if (h) { wc.putImageData(h, 0, 0); draw(); } };
+    const onKey = e => {
+      const tag = e.target && e.target.tagName;
+      e.stopImmediatePropagation();
+      if (tag === 'INPUT') return;
+      if ((e.metaKey || e.ctrlKey) && e.code === 'KeyZ') { e.preventDefault(); undo(); }
+      else if (e.key === 'Escape') close();
+    };
+    addEventListener('keydown', onKey, true);
+    const ov = el('div', { class: 'sp-own ie-ov' },
+      el('div', { class: 'card ie-card' },
+        el('div', { class: 'prog-head' }, el('b', { text: '✎ Bild bearbeiten' }),
+          el('p', { class: 'hint', text: 'Mit der Maus wegradieren.' }),
+          el('button', { class: 'btn solid', text: '↶ Zurück', title: 'Strg/Cmd+Z', onclick: undo }),
+          el('button', { class: 'btn solid', text: 'Abbrechen', onclick: close }),
+          el('button', { class: 'btn primary', text: 'Übernehmen', onclick: () => { const s = output().toDataURL('image/png'); close(); onSave(s); } })),
+        el('div', { class: 'ie-body' },
+          el('div', { class: 'ie-wrap' }, view),
+          el('div', { class: 'ie-side' },
+            el('div', { class: 'gt-title', text: 'Radieren' }),
+            el('label', { class: 'sheet-row sheet-tol' }, el('span', { text: 'Grösse' }), rng(1, Math.max(20, Math.round(Math.max(W, H) / 4)), st.r, v => { st.r = v; rv.textContent = v; }), rv),
+            el('div', { class: 'gt-title', text: 'Weisser Hintergrund' }),
+            el('label', { class: 'sheet-row sheet-tol' }, el('span', { text: 'Toleranz' }), rng(5, 120, st.tol, v => { st.tol = v; tv.textContent = v; }, 5), tv),
+            el('button', { class: 'btn solid', text: '🪄 Wegrechnen', onclick: async () => {
+              snap();
+              const im2 = new Image();
+              im2.onload = () => { wc.clearRect(0, 0, W, H); wc.drawImage(im2, 0, 0); draw(); };
+              im2.src = await removeWhiteBg(work.toDataURL('image/png'), st.tol);
+            } }),
+            el('div', { class: 'gt-title', text: 'Helligkeit' }),
+            el('label', { class: 'sheet-row sheet-tol' }, el('span', { text: 'dunkler' }), rng(-100, 100, 0, v => { st.light = v; lv.textContent = (v > 0 ? '+' : '') + v; draw(); }, 5), el('span', { text: 'heller' })),
+            el('p', { class: 'hint ie-lv' }, 'Helligkeit: ', lv)))));
+    ov.addEventListener('mousedown', e => { if (e.target === ov) close(); });
+    $('spriteModal').append(ov);
+    const wrap = view.parentElement, fit = () => { const r = wrap.getBoundingClientRect(), k = Math.min((r.width - 20) / W, (r.height - 20) / H); view.style.width = W * k + 'px'; view.style.height = H * k + 'px'; };
+    fit();
+    draw();
+  };
+  im.src = src;
 }
 
 /* ---------- Bilder der Bewegungsabläufe ---------- */
@@ -521,7 +636,9 @@ function renderSpriteStrip() {
     }
     box.append(strip, el('div', { class: 'sp-fbtns' },
       el('label', { class: 'rs-check' }, el('input', { type: 'checkbox', checked: spEd.onion, onchange: e => { spEd.onion = e.target.checked; drawSpriteEditor(); } }), 'übrige Teile durchscheinen'),
-      el('label', { class: 'rs-check', title: 'Umrisse der Standard-Figur zur Orientierung (nur ein- und ausblenden, nicht veränderbar)' }, el('input', { type: 'checkbox', checked: spEd.guides, onchange: e => { spEd.guides = e.target.checked; drawSpriteEditor(); } }), 'Hilfskonturen')));
+      el('label', { class: 'rs-check', title: 'Umrisse der Standard-Figur zur Orientierung (nur ein- und ausblenden, nicht veränderbar)' }, el('input', { type: 'checkbox', checked: spEd.guides, onchange: e => { spEd.guides = e.target.checked; drawSpriteEditor(); } }), 'Hilfskonturen'),
+      el('div', { id: 'spBody' })));
+    renderBodyPick();
     return;
   }
   const tabs = el('div', { class: 'sp-tabs' }, Object.entries(ANIMS).map(([k, l]) => el('button', {
@@ -639,29 +756,14 @@ function renderSpriteProps() {
       box.append(el('div', { class: 'sp-prop' }, el('span', { text: 'Ecken rund' }), rr));
     }
   }
-  if (s.t === 'image') {
-    const tol = el('input', { type: 'range', min: '5', max: '120', step: '5', value: String(spEd.tol) });
-    tol.addEventListener('input', () => { spEd.tol = +tol.value; });
-    box.append(
-      el('div', { class: 'sp-prop' }, el('span', { text: 'Toleranz' }), tol),
-      el('button', { class: 'btn solid', text: '🪄 Weissen Hintergrund entfernen', style: 'width:100%;margin-bottom:6px', onclick: async () => {
-        spSnap();
-        s.src = await removeWhiteBg(s.src, spEd.tol);
-        spChanged(true);
-      } }));
-  }
-  const shapes = spFind(s.id).arr, i = shapes.indexOf(s);
-  box.append(el('div', { class: 'sp-btnrow' },
-    el('button', { class: 'btn solid', text: '⧉ Duplizieren', title: 'Duplizieren', onclick: () => {
-      spSnap(); const c = JSON.parse(JSON.stringify(s)); c.id = sid(); moveShape(c, 6, 6); shapes.splice(i + 1, 0, c); spSel(c.id); spChanged(true);
-    } }),
-    el('button', { class: 'btn solid danger', text: '✕ Löschen', title: 'Löschen (Entf)', onclick: () => { spSnap(); spRemove([s]); spSel(null); spChanged(true); } })),
+  if (s.t === 'image') box.append(el('button', { class: 'btn solid', text: '✎ Bild bearbeiten', style: 'width:100%;margin-bottom:6px', title: 'Radieren, weissen Hintergrund wegrechnen, heller oder dunkler', onclick: () => editLayerImage(s) }));
+  box.append(
     spEd.sp.parts ? '' : el('button', { class: 'btn solid', text: 'In alle Bilder dieses Ablaufs kopieren', style: 'width:100%;margin-top:6px', onclick: () => {
       spSnap();
       spEd.sp.anims[spEd.anim].forEach((f, k) => { if (k !== spEd.fi) { const c = JSON.parse(JSON.stringify(s)); c.id = sid(); f.shapes.push(c); } });
       spChanged(true);
     } }));
-  box.append(el('p', { class: 'hint', text: 'Entf löscht · Pfeiltasten verschieben (Shift: 5) · an Ecken oder Seiten ziehen = Grösse (Ecke mit Shift: gleiche Proportionen) · Kreis oben ziehen = drehen (Shift: 15°) · Shift+Klick = mehrere auswählen.' }));
+  box.append(el('p', { class: 'hint', text: 'Duplizieren und Löschen bei den Ebenen · Entf löscht · Pfeiltasten verschieben (Shift: 5) · an Ecken oder Seiten ziehen = Grösse (Ecke mit Shift: gleiche Proportionen) · Kreis oben ziehen = drehen (Shift: 15°) · Shift+Klick = mehrere auswählen.' }));
 }
 // Gruppieren: ausgewählte Formen → eine Gruppe (Reihenfolge bleibt), an der Stelle der vordersten
 function mergeSel() {
@@ -709,6 +811,18 @@ function eyeBtn(k) {
   b.innerHTML = k.hidden ? EYE_OFF : EYE_ON;
   return b;
 }
+// Ebene: bearbeiten (nur Bilder), duplizieren, löschen
+function layerBtns(k, arr) {
+  const b = (text, title, fn, cls) => el('button', { class: 'sp-lbtn' + (cls ? ' ' + cls : ''), text, title, onclick: e => { e.stopPropagation(); fn(); } });
+  return [
+    k.t === 'image' ? b('✎', 'Bild bearbeiten (radieren, Hintergrund, Helligkeit)', () => editLayerImage(k)) : el('span', { class: 'sp-lbtn sp-lgap' }),
+    b('⧉', 'Duplizieren', () => { spSnap(); const c = JSON.parse(JSON.stringify(k)); spReid([c]); moveShape(c, 6, 6); arr.splice(arr.indexOf(k) + 1, 0, c); spSel(c.id); spChanged(true); }),
+    b('✕', 'Löschen', () => { spSnap(); spRemove([k]); spSel(null); spChanged(true); }, 'danger'),
+  ];
+}
+function editLayerImage(k) {
+  openImageEdit(k.src, src => { spSnap(); k.src = src; spChanged(true); });
+}
 function renderLayers() {
   const box = $('spLayers');
   if (!box) return;
@@ -731,7 +845,7 @@ function renderLayers() {
       el('span', { class: 'sp-grip', text: '⋮⋮' }),
       k.t === 'group' ? el('button', { class: 'sp-fold', text: spEd.open && spEd.open[k.id] ? '▾' : '▸', title: 'Aus- oder einklappen', onclick: e => { e.stopPropagation(); (spEd.open || (spEd.open = {}))[k.id] = !(spEd.open[k.id]); renderLayers(); } }) : '',
       shapeThumb(k), el('span', { class: 'sp-lname', text: shapeName(k) }),
-      eyeBtn(k),
+      eyeBtn(k), ...layerBtns(k, sh),
       el('button', { class: 'sp-lbtn', text: '▲', title: 'Nach vorne', disabled: i === sh.length - 1, onclick: e => { e.stopPropagation(); spSnap(); sh.splice(i, 1); sh.splice(i + 1, 0, k); spChanged(true); } }),
       el('button', { class: 'sp-lbtn', text: '▼', title: 'Nach hinten', disabled: i === 0, onclick: e => { e.stopPropagation(); spSnap(); sh.splice(i, 1); sh.splice(i - 1, 0, k); spChanged(true); } }));
     // Ziehen: Linie zeigt, wo die Ebene hinfällt (obere Hälfte = davor, untere = dahinter)
@@ -765,7 +879,7 @@ function renderLayers() {
     if (k.t === 'group' && spEd.open && spEd.open[k.id]) {
       const kids = el('div', { class: 'sp-kids' });
       for (const c of [...k.shapes].reverse()) kids.append(el('div', { class: 'sp-layer sp-kid' + (c.hidden ? ' hid' : '') + (ids.includes(c.id) ? ' on' : ''), onclick: e => { if (e.shiftKey) spToggleSel(c.id); else spSel(c.id); renderSpriteProps(); drawSpriteEditor(); } },
-        shapeThumb(c), el('span', { class: 'sp-lname', text: shapeName(c) }), eyeBtn(c)));
+        shapeThumb(c), el('span', { class: 'sp-lname', text: shapeName(c) }), eyeBtn(c), ...layerBtns(c, k.shapes)));
       list.append(kids);
     }
   });
@@ -806,13 +920,15 @@ function drawSpritePreview() {
   c.fillStyle = '#8cc46c'; c.fillRect(0, 0, W, H);
   c.fillStyle = '#78ae5a'; for (let i = 0; i < 9; i++) c.fillRect(20 + i * 34, 128 + (i % 3) * 7, 3, 7);
   if (sp.parts) {
-    // vier Richtungen nebeneinander: vorne, rechts, hinten, links
+    // vier Richtungen nebeneinander: vorne, rechts, hinten, links – die fünfte läuft und dreht sich alle 2 s im Gegenuhrzeigersinn weiter
     const t = performance.now() / 1000, k = 1.5, w = sp.w * SPR_SCALE * k, h = sp.h * SPR_SCALE * k, moving = spEd.prevAnim === 'walk';
-    [[0, 1], [1, 0], [0, -1], [-1, 0]].forEach(([dx, dy], i) => {
-      const x = 40 + i * 80, y = 140;
+    const DIRS = [[0, 1], [1, 0], [0, -1], [-1, 0]];
+    [...DIRS, DIRS[Math.floor(t / 2) % 4]].forEach(([dx, dy], i) => {
+      const x = 32 + i * 64, y = 140;
+      if (i === 4) { c.fillStyle = 'rgba(255,255,255,0.18)'; c.fillRect(x - 30, 8, 60, 140); }
       c.fillStyle = 'rgba(40,60,30,0.22)'; c.beginPath(); c.ellipse(x, y, 20, 7, 0, 0, Math.PI * 2); c.fill();
       c.save(); c.translate(x - w / 2, y - h); c.scale(SPR_SCALE * k, SPR_SCALE * k);
-      drawPartsFigure(c, sp, { x: dx, y: dy }, t * 9, moving, t, null, 1, edFace(), { arm: sp.arms ?? 1, eye: sp.eyes ?? 1 });
+      drawPartsFigure(c, sp, { x: dx, y: dy }, t * 9, moving || i === 4, t, null, 1, edFace(), { arm: sp.arms ?? 1, eye: sp.eyes ?? 1 });
       c.restore();
     });
     return;
