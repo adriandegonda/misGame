@@ -283,6 +283,10 @@ function questToggleMark(id) {
 }
 const QL_FLAG = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M4 14V2.5M4 3h7.5l-2 3 2 3H4" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/></svg>';
 function qlFlag(attrs) { const b = el(attrs.onclick ? 'button' : 'span', { class: 'ql-flag', ...attrs }); b.innerHTML = QL_FLAG; return b; }
+function questLogToggle() {
+  if (!rt || !$('questLog') || $('questLog').classList.contains('hidden')) return;
+  rt.questLogZu = !rt.questLogZu; renderQuestLog(); saveGameSoon();
+}
 function renderQuestLog() {
   const box = $('questLog');
   if (!box || !world || !rt) return;
@@ -293,11 +297,11 @@ function renderQuestLog() {
   if (!active.length) return;
   const zu = !!rt.questLogZu;
   box.classList.toggle('zu', zu);
-  box.append(el('button', { class: 'ql-head', title: zu ? 'Quests einblenden' : 'Quests ausblenden', onclick: () => { rt.questLogZu = !zu; renderQuestLog(); saveGameSoon(); } },
-    el('span', { class: 'ql-title', text: 'Quests' }), el('span', { class: 'ql-count', text: String(active.length) }), el('span', { class: 'ql-arrow' })));
+  box.append(el('button', { class: 'ql-head', title: (zu ? 'Quests einblenden' : 'Quests ausblenden') + ' (L)', onclick: questLogToggle },
+    el('span', { class: 'ql-arrow' }), el('span', { class: 'ql-title', text: 'Quests' }), el('span', { class: 'ql-count', text: String(active.length) })));
   if (zu) {   // verkleinert: nur die markierten Quests mit Titel
     for (const { n, o } of active) if (questMarked(n.id))
-      box.append(el('div', { class: 'ql-mini' + (questDelivered(n) || questReady(n) ? ' ready' : '') }, qlFlag({}), el('span', { text: questLabel(n, o) })));
+      box.append(el('div', { class: 'ql-mini' + (questDelivered(n) || questReady(n) ? ' ready' : ''), title: 'Quests einblenden (L)', onclick: questLogToggle }, qlFlag({}), el('span', { text: questLabel(n, o) })));
     return;
   }
   for (const { n, o } of active) {
@@ -305,8 +309,8 @@ function renderQuestLog() {
     const row = (ok, lead, name, num) => el('div', { class: 'ql-item' + (ok ? ' ok' : '') }, lead, el('span', { class: 'ql-iname', text: name, title: name }), el('span', { class: 'ql-num', text: num }));
     box.append(el('div', { class: 'ql-quest' + (mark ? ' mark' : '') },
       el('div', { class: 'ql-qhead' },
-        el('div', { class: 'ql-name' }, questLabel(n, o), el('div', { class: 'ql-who', text: o.name || 'Person' })),
-        qlFlag({ title: mark ? 'Markierung aufheben' : 'Markieren: Ziele in der Welt zeigen', onclick: () => questToggleMark(n.id) })),
+        qlFlag({ title: mark ? 'Markierung aufheben' : 'Markieren: Ziele in der Welt zeigen', onclick: () => questToggleMark(n.id) }),
+        el('div', { class: 'ql-name' }, questLabel(n, o), el('div', { class: 'ql-who', text: o.name || 'Person' }))),
       el('div', { class: 'ql-items' }, questRows(n.items).map(r => {
         const need = qNum(r.n), got = Math.min(need, questGot(n, r.item)), have = countItem(r.item);
         return row(got >= need, el('img', { class: 'ql-icon', src: itemIcon(r.item), alt: '' }), ITEMS[r.item].name,

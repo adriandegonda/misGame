@@ -181,7 +181,7 @@ function tutRender(force) {
   }
 }
 function buildTutorial() {
-  const mini = el('button', { id: 'tutMini', class: 'card hidden', title: 'Anleitung anzeigen', onclick: tutOpen });
+  const mini = el('button', { id: 'tutMini', class: 'card hidden', title: 'Anleitung anzeigen (T)', onclick: tutOpen });
   const pop = el('div', { id: 'tutPop', class: 'hidden' });
   ($('hudRight') || document.body).append(mini); document.body.append(pop);
   (function loop() { try { tutRender(false); } catch (e) { /* Welt lädt */ } requestAnimationFrame(loop); })();

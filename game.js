@@ -2748,6 +2748,8 @@ addEventListener('keydown', e => {
     }
     if (code === 'KeyF' && !e.repeat && !dialog && !invOpen && modOn('inv')) useHand();
     if (code === 'KeyQ' && !e.repeat && !dialog && !invOpen && modOn('inv')) dropHand(e.shiftKey);
+    if (code === 'KeyL' && !e.repeat && !dialog && !invOpen) questLogToggle();   // Quest-Tracker ein-/ausklappen
+    if (code === 'KeyT' && !e.repeat && !dialog && !invOpen && typeof tutActive === 'function' && tutActive()) { if (tutState().open) tutClose(); else tutOpen(); }   // Tutorial ein-/ausklappen
     if (code === 'Escape') {
       if (dialog && dialog.qSel != null && (dialog.stage === 'quest' || dialog.stage === 'trade')) { dialog.qSel = null; qSelApply(); }   // erst Auswahl aufheben
       else if (dialog) closeDialog(); else if (invOpen) closeInventory(); else openMenu();
@@ -3436,7 +3438,7 @@ $('btnDemo').addEventListener('click', () => {
 });
 
 const HELP = {
-  play: '<b>WASD / Pfeile</b> Bewegung · <b>E / Enter</b> Aktion · <b>Esc</b> Menü',
+  play: '<b>WASD / Pfeile</b> Bewegung · <b>E / Enter</b> Aktion · <b>L</b> Quests · <b>T</b> Tutorial · <b>Esc</b> Menü',
   edit: '<b>Klick</b> platzieren · <b>Rechtsklick</b> löschen · <b>Esc</b> Auswahl-Pfeil, dann Menü · <b>WASD</b> / <b>Leertaste+Ziehen</b> Kamera · <b>Shift</b> frei platzieren / grosser Pinsel · <b>R</b> Zaun drehen · <b>1–9</b> Objekt · <b>Strg+Z</b> rückgängig · <b>P</b> Spielen',
 };
 
@@ -3448,7 +3450,7 @@ function demoInfo() {
   if (v) return (DEMO_NAMES.includes(world.name) ? '' : 'aus Demo, ') + 'Version ' + v;
   return world && DEMO_NAMES.includes(world.name) ? 'ältere Version' : '';
 }
-const GAME_VERSION = '0.15';   // Zahl = Version im Verlauf, Buchstabe = Unterversion (nur im Pausenmenü)
+const GAME_VERSION = '0.15b';   // Zahl = Version im Verlauf, Buchstabe = Unterversion (nur im Pausenmenü)
 const TEACHER_PDF = 'docs/misGame-Kommentar-Lehrpersonen.pdf';   // Pausenmenü: über der Versionsnummer
 const CONTACT_MAIL = 'adrian.degonda@gmail.com';
 // E-Mail als Symbol: öffnet eine neue E-Mail mit Betreff „misGame“
@@ -3468,8 +3470,6 @@ const CHANGELOG = [
   ]],
   ['0.15', [
     'Questsystem: Aufgaben-Quests (was machen, Ziel, wie oft) im Gesprächs-Editor',
-    'Quest-Tracker oben rechts: ein-/ausblenden, Quests markieren',
-    'Demo: Sabrina möchte, dass du die Katzen fütterst',
   ]],
   ['0.14', [
     'Schneelandschaft (Kalender wechselt Sommer und Winter) und Schlafen im Bett',
@@ -3545,7 +3545,7 @@ const CONTROLS = [
   ['Aktionen', [['E / Enter', 'Sprechen, öffnen, sammeln'], ['E halten', 'Arbeiten: Bäume, Steine, Ernte'], ['E lang', 'Tier-Info · Roboter starten · Radio aufnehmen'], ['F', 'Gegenstand in der Hand benutzen']]],
   ['Gespräch', [['Leertaste / E', 'Weiter'], ['1–9 / W S', 'Antwort wählen'], ['Esc', 'Gespräch beenden']]],
   ['Inventar', [['Tab', 'Öffnen / schliessen'], ['1–8', 'Schnellzugriff wählen'], ['Q / Shift+Q', 'Ablegen (einen / alle)'], ['Rechtsklick', 'Fach fixieren'], ['🗑-Feld', 'Ablegen = löschen (5 s)'], ['Shift+Klick', 'Schnell verschieben'], ['W/S · E halten', 'Rezept wählen · herstellen']]],
-  ['Sonstiges', [['Esc', 'Pause (auch im Editor)'], ['P', 'Spielen / Bearbeiten']]],
+  ['Sonstiges', [['Esc', 'Pause (auch im Editor)'], ['P', 'Spielen / Bearbeiten'], ['L', 'Quests ein-/ausklappen'], ['T', 'Tutorial ein-/ausklappen']]],
   ['Kontroller', [['Stick / Kreuz', 'Laufen, wählen'], ['A', 'Aktion / weiter'], ['B', 'Zurück'], ['X', 'Gegenstand benutzen'], ['Y', 'Inventar'], ['LB / RB', 'Schnellzugriff wechseln'], ['RT', 'Rennen'], ['Start', 'Pause']]],
 ];
 // Tasten als Knöpfe: oben eine, darunter drei (wie auf der Tastatur)

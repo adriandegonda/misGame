@@ -561,20 +561,20 @@ body.play #help { display: none; }
 /* ---------- Quests ---------- */
 #questLog { width: 220px; padding: 9px 12px 10px; overflow-y: auto; min-height: 0; flex: 0 1 auto; color: var(--ink); }
 #questLog.zu { padding: 7px 12px 8px; }
-.ql-head { display: flex; align-items: baseline; gap: 6px; width: 100%; border: 0; background: transparent; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: left; }
+.ql-head { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; background: transparent; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: left; }
 .ql-title { flex: 1; font-size: 10.5px; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; opacity: .5; }
 .ql-head:hover .ql-title { opacity: .8; }
 .ql-count { font-size: 11px; font-weight: 700; opacity: .45; font-variant-numeric: tabular-nums; }
-.ql-arrow { width: 8px; height: 8px; border: solid currentColor; border-width: 0 1.6px 1.6px 0; transform: translateY(-2px) rotate(45deg); opacity: .4; }
-#questLog.zu .ql-arrow { transform: translateY(1px) rotate(-45deg); }
+.ql-arrow { flex: none; width: 7px; height: 7px; margin: 0 4px 0 3px; border: solid currentColor; border-width: 0 1.6px 1.6px 0; transform: translateY(-2px) rotate(45deg); opacity: .4; }
+#questLog.zu .ql-arrow { transform: rotate(-45deg); }
 .ql-quest { padding: 8px 0 0; margin-top: 8px; border-top: 1px solid rgba(0,0,0,0.08); }
 .ql-qhead { display: flex; align-items: flex-start; gap: 6px; }
 .ql-name { flex: 1; font-size: 13.5px; font-weight: 700; line-height: 1.25; }
 .ql-who { font-size: 11.5px; opacity: .5; margin-top: 1px; }
-.ql-flag { flex: none; width: 20px; height: 20px; margin: -2px -4px 0 0; border: 0; padding: 0; background: transparent; color: var(--ink); opacity: .18; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.ql-flag { flex: none; width: 16px; height: 18px; margin: 0; border: 0; padding: 0; background: transparent; color: var(--ink); opacity: .18; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
 .ql-flag:hover { opacity: .5; }
 .ql-quest.mark .ql-flag, .ql-mini .ql-flag { opacity: 1; color: #c9461c; }
-.ql-items { display: flex; flex-direction: column; gap: 3px; margin-top: 6px; }
+.ql-items { display: flex; flex-direction: column; gap: 3px; margin-top: 6px; padding-left: 22px; }
 .ql-item { display: flex; align-items: center; gap: 7px; font-size: 12.5px; }
 .ql-box { flex: none; width: 11px; height: 11px; border: 1.5px solid rgba(0,0,0,0.35); border-radius: 3px; position: relative; }
 .ql-item.ok .ql-box { border-color: var(--accent); background: var(--accent); }
@@ -584,9 +584,10 @@ body.play #help { display: none; }
 .ql-item.ok .ql-iname { text-decoration: line-through; opacity: .45; }
 .ql-num { font-size: 11.5px; font-variant-numeric: tabular-nums; opacity: .55; }
 .ql-item.ok .ql-num { opacity: .35; }
-.ql-ready { font-size: 12px; font-weight: 700; color: var(--accent); margin-top: 6px; }
+.ql-ready { font-size: 12px; font-weight: 700; color: var(--accent); margin-top: 6px; padding-left: 22px; }
 .ql-mini { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 13px; font-weight: 700; }
-.ql-mini .ql-flag { margin: 0; width: 14px; height: 14px; cursor: default; }
+.ql-mini { cursor: pointer; }
+.ql-mini .ql-flag { margin: 0; width: 16px; height: 14px; cursor: pointer; }
 .ql-mini.ready { color: var(--accent); }
 .qd-item.task { cursor: default; }
 .qd-tico { width: 26px; text-align: center; font-size: 16px; opacity: .6; }
@@ -1245,3 +1246,6 @@ html.pad .hb-pad { display: flex; flex-direction: column; align-items: center; j
 .ie-side .btn { width: 100%; }
 .sp-layer .sp-lbtn { font-size: 12px; }
 .sp-own-acts .sp-lbtn { font-size: 13px; opacity: .9; padding: 3px 6px; }
+
+/* HUD leicht durchsichtig */
+#varHud, #questLog, #tutMini { opacity: 0.9; }
