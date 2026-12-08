@@ -590,6 +590,7 @@ function playerChop(o) {
   startWork([12, 4, 2][axePower()] || 2, o.x, o.y - 66, () => {
     if (isChopped(o)) return;
     rt.chopped[o.id] = gameNow();
+    questTask('chop', o);
     if (typeof tutEvent === 'function') tutEvent('chop', o);
     const p = world.player;
     o._fall = { t: 0, dir: p.x < o.x ? 1 : -1 };          // erst zusammenfallen …
@@ -625,6 +626,7 @@ function playerMine(o) {
   startWork([14, 7, 4][axePower()] || 4, o.x, boundsOf(o).y - 12, () => {
     if (rt.taken[o.id] || o._fall) return;
     o._fall = { t: 0 };
+    questTask('mine', o);
     later(0.5, () => { rt.taken[o.id] = true; o._fall = null; giveToPlayer({ stein: 3 }, o.x, o.y - 12); saveGameSoon(); });
   }, o);
 }
@@ -655,7 +657,7 @@ function updatePlayerExtras(dt, moving) {
     else if ((p._fish.t -= dt) <= 0) {
       p._fish = null;
       sfx('splash');
-      if (Math.random() < 0.8) giveToPlayer({ fisch: 1 });
+      if (Math.random() < 0.8) { giveToPlayer({ fisch: 1 }); questTask('fish'); }
       else addFloater('Nichts hat angebissen …', p.x, p.y - 60);
     }
   }

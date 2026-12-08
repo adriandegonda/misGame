@@ -102,6 +102,7 @@ function harvestCrop(cp) {
     const i = rt.crops.indexOf(cp);
     if (i < 0) return;
     rt.crops.splice(i, 1);
+    questTask('harvest');
     giveToPlayer({ heu: 2, samen: 1 + (Math.random() < 0.5 ? 1 : 0) }, x, cp.ty * T);
     saveGameSoon();
   }, { x, y }, 'c' + cp.id, true);
@@ -313,6 +314,7 @@ function feedAnimal(o) {
   const st = animalState(o), s = rt.inv[rt.sel];
   if (!s || !likesHand(o)) return;
   o._gift = { item: s.item, t: 0 };   // Gegenstand + Herz über dem Tier
+  questTask('feed', o, s.item);
   s.n--; if (!s.n) rt.inv[rt.sel] = null;
   invChanged();
   st.hunger = Math.max(0, st.hunger - 20);
@@ -337,6 +339,7 @@ function animalShort(o) {
   else if (animalState(o).friendly && !(o._petCd > 0)) { o._petCd = PET_COOLDOWN; petAnimal(o); }
 }
 function petAnimal(o) {
+  questTask('pet', o);
   addFloater('♥', o.x, o.y - specOf(o).h - 10, '#ff9ac4');
 }
 // Info-Karte nur für angeklickte Tiere und das nächste Tier, das das Futter in der Hand mag

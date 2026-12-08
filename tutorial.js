@@ -183,7 +183,7 @@ function tutRender(force) {
 function buildTutorial() {
   const mini = el('button', { id: 'tutMini', class: 'card hidden', title: 'Anleitung anzeigen', onclick: tutOpen });
   const pop = el('div', { id: 'tutPop', class: 'hidden' });
-  document.body.append(mini, pop);
+  ($('hudRight') || document.body).append(mini); document.body.append(pop);
   (function loop() { try { tutRender(false); } catch (e) { /* Welt lädt */ } requestAnimationFrame(loop); })();
 }
 buildTutorial();

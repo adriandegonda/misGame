@@ -559,24 +559,38 @@ body.play #help { display: none; }
 .menu-ver { display: block; text-align: center; margin-top: 18px; }
 
 /* ---------- Quests ---------- */
-#questLog { position: fixed; top: 14px; right: 14px; z-index: 5; width: 250px; padding: 6px 8px 8px; max-height: calc(100vh - 120px); overflow-y: auto; }
-.ql-head { display: flex; align-items: center; gap: 6px; width: 100%; border: 0; background: transparent; padding: 4px 4px; font: inherit; color: var(--ink); cursor: pointer; border-radius: 8px; }
-.ql-head:hover { background: rgba(0,0,0,0.05); }
-.ql-title { font-size: 14px; font-weight: 800; flex: 1; text-align: left; }
-.ql-count { font-size: 11px; font-weight: 800; background: #d9480f; color: #fff; border-radius: 9px; padding: 1px 7px; }
-.ql-arrow { font-size: 12px; opacity: .6; }
-.ql-quest { background: rgba(0,0,0,0.04); border-radius: 10px; padding: 7px 9px; margin-top: 6px; border-left: 4px solid #d9480f; }
-.ql-quest.ready { border-left-color: var(--accent); background: rgba(63,107,53,0.10); }
-.ql-name { font-size: 13.5px; font-weight: 800; }
-.ql-text { font-size: 12px; opacity: .75; margin-top: 2px; line-height: 1.35; }
-.ql-items { display: flex; flex-direction: column; gap: 2px; margin-top: 5px; }
-.ql-item { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; }
-.ql-icon { width: 22px; height: 22px; flex: none; }
+#questLog { width: 220px; padding: 9px 12px 10px; overflow-y: auto; min-height: 0; flex: 0 1 auto; color: var(--ink); }
+#questLog.zu { padding: 7px 12px 8px; }
+.ql-head { display: flex; align-items: baseline; gap: 6px; width: 100%; border: 0; background: transparent; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: left; }
+.ql-title { flex: 1; font-size: 10.5px; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; opacity: .5; }
+.ql-head:hover .ql-title { opacity: .8; }
+.ql-count { font-size: 11px; font-weight: 700; opacity: .45; font-variant-numeric: tabular-nums; }
+.ql-arrow { width: 8px; height: 8px; border: solid currentColor; border-width: 0 1.6px 1.6px 0; transform: translateY(-2px) rotate(45deg); opacity: .4; }
+#questLog.zu .ql-arrow { transform: translateY(1px) rotate(-45deg); }
+.ql-quest { padding: 8px 0 0; margin-top: 8px; border-top: 1px solid rgba(0,0,0,0.08); }
+.ql-qhead { display: flex; align-items: flex-start; gap: 6px; }
+.ql-name { flex: 1; font-size: 13.5px; font-weight: 700; line-height: 1.25; }
+.ql-who { font-size: 11.5px; opacity: .5; margin-top: 1px; }
+.ql-flag { flex: none; width: 20px; height: 20px; margin: -2px -4px 0 0; border: 0; padding: 0; background: transparent; color: var(--ink); opacity: .18; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.ql-flag:hover { opacity: .5; }
+.ql-quest.mark .ql-flag, .ql-mini .ql-flag { opacity: 1; color: #c9461c; }
+.ql-items { display: flex; flex-direction: column; gap: 3px; margin-top: 6px; }
+.ql-item { display: flex; align-items: center; gap: 7px; font-size: 12.5px; }
+.ql-box { flex: none; width: 11px; height: 11px; border: 1.5px solid rgba(0,0,0,0.35); border-radius: 3px; position: relative; }
+.ql-item.ok .ql-box { border-color: var(--accent); background: var(--accent); }
+.ql-item.ok .ql-box::after { content: ''; position: absolute; left: 3px; top: 0.5px; width: 3px; height: 6px; border: solid #fff; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.ql-icon { width: 18px; height: 18px; flex: none; margin: -3px -2px; }
 .ql-iname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ql-num { font-weight: 800; font-variant-numeric: tabular-nums; opacity: .7; }
-.ql-item.ok .ql-num { color: var(--accent); opacity: 1; }
-.ql-item.ok .ql-num::after { content: ' ✔'; }
-.ql-ready { font-size: 11.5px; font-weight: 800; color: var(--accent); margin-top: 5px; }
+.ql-item.ok .ql-iname { text-decoration: line-through; opacity: .45; }
+.ql-num { font-size: 11.5px; font-variant-numeric: tabular-nums; opacity: .55; }
+.ql-item.ok .ql-num { opacity: .35; }
+.ql-ready { font-size: 12px; font-weight: 700; color: var(--accent); margin-top: 6px; }
+.ql-mini { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 13px; font-weight: 700; }
+.ql-mini .ql-flag { margin: 0; width: 14px; height: 14px; cursor: default; }
+.ql-mini.ready { color: var(--accent); }
+.qd-item.task { cursor: default; }
+.qd-tico { width: 26px; text-align: center; font-size: 16px; opacity: .6; }
+.qd-item.task.full .qd-tico { color: var(--accent); opacity: 1; }
 .ginsp select.qsel { width: 100%; }
 .qbox { margin-top: 8px; }
 .qbox textarea { width: 100%; }
@@ -1017,15 +1031,17 @@ html.touch:not(.pad) body.play #muteIcon { right: 66px; }
 .tut-step.ok { background: var(--accent); border-color: var(--accent); }
 .tut-step.ok + .tut-step::before { background: var(--accent); }
 .tut-step.cur { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(63,107,53,0.22); }
-#tutMini { position: fixed; top: 14px; right: 14px; z-index: 6; width: 190px; padding: 8px 10px 9px; border: 0; font: inherit; color: var(--ink); text-align: left; cursor: pointer; }
-html.muted #tutMini { right: 62px; }
-html.touch:not(.pad) body.play #tutMini { right: 66px; }
-html.touch:not(.pad).muted body.play #tutMini { right: 114px; }
+#hudRight { position: fixed; top: 14px; right: 14px; z-index: 6; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; max-height: calc(100vh - 120px); pointer-events: none; }
+#hudRight > * { pointer-events: auto; }
+#tutMini { width: 220px; padding: 8px 10px 9px; border: 0; font: inherit; color: var(--ink); text-align: left; cursor: pointer; }
+html.muted #hudRight { right: 62px; }
+html.touch:not(.pad) body.play #hudRight { right: 66px; }
+html.touch:not(.pad).muted body.play #hudRight { right: 114px; }
 .tut-mtitle { display: flex; align-items: center; gap: 6px; font-size: 13px; margin-bottom: 6px; }
 .tut-mtitle span { font-size: 10px; font-weight: 800; color: var(--accent); background: rgba(63,107,53,0.12); padding: 1px 6px; border-radius: 99px; }
-#tutMini.done { animation: tutGlow 1.4s ease-in-out infinite; transform-origin: top right; }
+#tutMini.done { animation: tutGlow 1.4s ease-in-out infinite; }
 #tutMini.done .tut-mtitle span { background: var(--accent); color: #fff; }
-@keyframes tutGlow { 50% { transform: scale(1.05); box-shadow: 0 0 0 4px rgba(120,200,90,0.55), 0 0 18px 4px rgba(150,230,100,0.6); } }
+@keyframes tutGlow { 50% { box-shadow: 0 0 0 4px rgba(120,200,90,0.55), 0 0 18px 4px rgba(150,230,100,0.6); } }
 .tut-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 14px; }
 .tut-foot .tut-ok { margin: 0; }
 .tut-end { border: 0; background: none; font: inherit; font-size: 12.5px; font-weight: 700; color: var(--ink); opacity: .55; cursor: pointer; padding: 6px 4px; text-decoration: underline; text-underline-offset: 2px; }
@@ -1046,8 +1062,8 @@ input.slot-range:active::-webkit-slider-thumb { transform: scale(1.12); }
 input.slot-range:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 4px rgba(63,107,53,0.25), 0 1px 4px rgba(0,0,0,0.3); }
 input.slot-range:disabled { cursor: default; filter: grayscale(1); opacity: .45; }
 .menu-prefs input[type=checkbox] { accent-color: var(--accent); width: 15px; height: 15px; }
-body.edit #tutMini { right: 62px; }
-html.muted body.edit #tutMini { right: 110px; }
+body.edit #hudRight { right: 62px; }
+html.muted body.edit #hudRight { right: 110px; }
 /* Spriteset-Auswahl: Name gross, Verfahren klein und grau */
 .sp-dd { position: relative; flex: 1; min-width: 0; }
 .sp-dd-btn, .sp-dd-item { display: flex; align-items: baseline; gap: 6px; width: 100%; border: 1px solid rgba(0,0,0,0.15); background: #fff; border-radius: 8px; padding: 6px 9px; font: inherit; font-size: 13px; color: var(--ink); cursor: pointer; text-align: left; }
@@ -1147,6 +1163,9 @@ html.pad .hb-pad { display: flex; flex-direction: column; align-items: center; j
 .menu-card[data-page="info"] .mv-info { display: block; }
 .menu-info { font-size: 13px; text-align: center; }
 .menu-info .mc-title { margin-top: 10px; }
+.info-dev { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.mail-ico { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 8px; color: var(--accent); background: rgba(63,107,53,0.10); }
+.mail-ico:hover { background: rgba(63,107,53,0.2); }
 .menu-info p { margin: 3px 0; }
 .menu-info a { color: inherit; font-weight: 700; }
 .mv-info { padding-bottom: 10px; }

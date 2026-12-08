@@ -323,7 +323,7 @@ function nodeOutputs(n) {
   }
   if (n.type === 'random') { const sum = randSum(n); return n.ways.map((w, i) => ['way:' + w.id, `Weg ${i + 1} · ${Math.round(100 * (+w.w || 0) / sum)} %`, 'way']); }
   if (n.type === 'choice') return n.options.map(op => ['opt:' + op.id, (op.text || '(ohne Text)') + (op.cond && op.cond.length ? '  · nur wenn ' + condText(op.cond) : ''), 'opt', op]);
-  if (n.type === 'quest') return [['out', 'wenn alles abgegeben ✔', 'out']];
+  if (n.type === 'quest') return [['out', 'wenn alles erledigt ✔', 'out']];
   if (n.type === 'trade') return [['out', 'fertig', 'out']];
   if (n.type === 'end') return [];
   return [['out', 'weiter', 'out']];
@@ -364,7 +364,8 @@ function nodeEl(n) {
   if (n.type === 'quest') {
     if (n.name) body.append(el('div', { class: 'gmeta', text: n.name }));
     body.append(el('div', { class: 'gtext', text: '„' + (n.text || 'Kannst du mir das bringen?') + '“' }));
-    body.append(el('div', { class: 'gmeta', text: 'möchte: ' + (questItemsText(n.items) || '—') }));
+    if (questRows(n.items).length || !questTasks(n).length) body.append(el('div', { class: 'gmeta', text: 'möchte: ' + (questItemsText(n.items) || '—') }));
+    for (const t of questTasks(n)) body.append(el('div', { class: 'gmeta', text: `☐ ${qNum(t.n)}× ${questTaskText(t)}` }));
     if (questRows(n.reward).length) body.append(el('div', { class: 'gmeta', text: '🎁 ' + questItemsText(n.reward) }));
     body.append(questNodeStatus(n));
   }
@@ -770,7 +771,7 @@ function renderInspector() {
       + '<b>☁ Wenn untätig</b> ist der zweite Start: läuft immer wieder, solange niemand mit der Person spricht – Text erscheint als Sprechblase. Mit <b>⏱ Warten</b> (x bis y Sekunden) dazwischen.<br><br>'
       + '<b>💬 Person sagt</b>: Text (jede Zeile eine Sprechblase).<br><b>☰ Auswahl</b>: Antworten der Spielfigur, jede mit eigenem Ausgang.<br>'
       + '<b>⑂ Bedingung</b>: verzweigt mitten im Gespräch.<br><b>🎲 Zufällig</b>: nimmt zufällig einen Weg, z. B. 20 % / 20 % / 60 %.<br><b>✎ Variable ändern</b>: z. B. Gold erhöhen, Gegenstände geben/nehmen.<br>'
-      + '<b>❗ Quest</b>: die Person möchte Sachen (z. B. 3 Holz). Im Spiel klickt man sie an, jeder Klick gibt 1 ab. Danach Belohnung abholen, erst dann geht es weiter.<br><br>'
+      + '<b>❗ Quest</b>: die Person möchte Sachen (z. B. 3 Holz) oder Aufgaben (z. B. eine Katze mit Fisch füttern). Sachen klickt man im Gespräch an, jeder Klick gibt 1 ab. Danach Belohnung abholen, erst dann geht es weiter.<br><br>'
       + 'Ein Ausgang ohne Linie beendet das Gespräch. Eine Linie zurück zum Start lässt die Person weiterreden.';
     return;
   }

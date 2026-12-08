@@ -1117,8 +1117,20 @@ function demoWorld() {
   add('cow', 55, 33, { name: 'Liesel', region: weide.id, hunger: 50 });
   add('donkey', 49, 31, { name: 'Fridolin', region: weide.id, hunger: 60 });
   for (const [tx, ty] of [[10, 20], [16, 41], [58, 14]]) add('rabbit', tx, ty);
-  add('cat', 30, 29, { name: 'Mila', color: '#e39a4f' });   // rot getigert
-  add('cat', 36, 34, { name: 'Kit', color: '#5d5d66' });    // grau
+  const mila = add('cat', 30, 29, { name: 'Mila', color: '#e39a4f' });   // rot getigert
+  const kit = add('cat', 36, 34, { name: 'Kit', color: '#5d5d66' });    // grau
+  // Sabrina: beide Katzen sollen je einen Fisch bekommen (Quest mit Aufgaben)
+  const sabrina = add('npc', 25, 33, {
+    name: 'Sabrina', body: 'frau', color: '#5b8dd9', hair: '#d9d2c5', skin: '#f2cfae', questMarker: true,
+    talk: flowTalk([
+      { type: 'say', lines: ['Hallo!', 'Siehst du die Katzen Mila und Kit? Die zwei haben bestimmt Hunger.'] },
+      { id: 'q_sabrina', type: 'quest', name: 'Fisch für die Katzen', text: 'Gibst du Mila und Kit je einen Fisch? Eine Angel baust du an der Werkbank aus 3 Holz.',
+        items: [], tasks: [{ id: 't_mila', act: 'feed', target: 'id:' + mila.id, item: 'fisch', n: 1 }, { id: 't_kit', act: 'feed', target: 'id:' + kit.id, item: 'fisch', n: 1 }],
+        reward: [{ item: 'gold', n: 3 }], rewardText: 'Die zwei schnurren ja richtig! Danke – hier, drei Goldmünzen.' },
+      { type: 'say', lines: ['Schönes Wetter heute, nicht wahr?'] }],
+      { cond: '@q_sabrina == 2', lines: ['Mila und Kit sind jetzt satt und zufrieden.', 'Schönes Wetter heute, nicht wahr?'] }),
+  });
+  demoSet(sabrina, 'demoSabrina', { size: 1, arms: 0.7, eyes: 1.2 });
 
   const r = mulberry32(1234);
   const free = (x, y, d) => objs.every(o => (o.x - x) ** 2 + (o.y - y) ** 2 > d * d);
@@ -1558,7 +1570,9 @@ function advanceDialog(click) {
   }
   if (dialog.stage === 'quest') {   // weiter nur über die Sachen (erledigte Quest: weiter mit E)
     const l = (dialog.lines[0] || '').length;
-    if (dialog.chars < l) dialog.chars = l; else if (dialog.qDone) questContinue(); else questHoldStart();   // abgeben / abholen: Taste halten
+    if (dialog.chars < l) dialog.chars = l; else if (dialog.qDone) questContinue();
+    else if (dialog.qPhase === 'give' && questItemsIn(dialog.node)) closeDialog();   // nur noch Aufgaben offen: später wiederkommen
+    else questHoldStart();   // abgeben / abholen: Taste halten
     return;
   }
   if (dialog.stage === 'choice' && dialog.chars < (dialog.lines[dialog.i] || '').length) { dialog.chars = dialog.lines[dialog.i].length; return; }
@@ -1795,7 +1809,7 @@ function doInteract() {
   if (!it || work) return;
   interact = null; talkTarget = null;
   switch (it.kind) {
-    case 'talk': startConversation(it.o); if (typeof tutEvent === 'function') tutEvent('talk', it.o); break;
+    case 'talk': if (it.o.type === 'npc') questTask('talk', it.o); startConversation(it.o); if (typeof tutEvent === 'function') tutEvent('talk', it.o); break;
     case 'door': enterRoom(it.o); break;
     case 'exit': exitRoom(); break;
     case 'clock': dayToggle(); sfx('door'); break;
@@ -1852,7 +1866,7 @@ function update(dt) {
       const done = dialog.stage !== 'choice' && dialog.stage !== 'wait' && typed && !(dialog.stage === 'quest' && !dialog.qDone);
       elDHint.style.visibility = done || (dialog.stage === 'quest' && typed) ? 'visible' : 'hidden';
       const more = dialog.i < dialog.lines.length - 1 || ((dialog.stage === 'lines' || dialog.stage === 'quest' || dialog.stage === 'trade') && dialog.node && gLink(dialog.g, dialog.node.id, 'out'));
-      elDHint.textContent = dialog.stage === 'quest' && !dialog.qDone ? (dialog.qPhase === 'reward' ? 'Leertaste halten = abholen · Esc = später' : 'Leertaste halten = abgeben · Esc = später') : more ? 'Leertaste ▶' : 'Leertaste ✕';
+      elDHint.textContent = dialog.stage === 'quest' && !dialog.qDone ? (dialog.qPhase === 'reward' ? 'Leertaste halten = abholen · Esc = später' : questItemsIn(dialog.node) ? 'Leertaste ✕' : 'Leertaste halten = abgeben · Esc = später') : more ? 'Leertaste ▶' : 'Leertaste ✕';
     } else if (invOpen || p._fish || sleeping() || (typeof tutBlocking === 'function' && tutBlocking())) {
       // Inventar offen / beim Angeln / Tutorial-Fenster: nicht laufen
     } else if (ix || iy) {
@@ -2342,7 +2356,7 @@ function render() {
 
   if (typeof drawSnowfall === 'function') drawSnowfall();   // Schneefall
   if (mode === 'play') drawNight(list);          // Tag / Nacht (Namen und Hinweise bleiben gut lesbar)
-  if (mode === 'play') drawQuestMarkers(list);   // unter den Namen: das Schild deckt das Zeichen zu, wenn man näher kommt
+  if (mode === 'play') { drawQuestMarkers(list); drawQuestTargets(list); }   // unter den Namen: das Schild deckt das Zeichen zu, wenn man näher kommt
   // Namen / Sprechblasen-Hinweis
   for (const o of list) {
     if (!MOBILE.has(o.type) && !(mode === 'edit' && o.type === 'player')) continue;
@@ -3217,7 +3231,7 @@ function questStatusBox(o) {
     const st = questState(n.id);
     const label = st === 2 ? '✔ erledigt' : st === 1 ? '● läuft' : '○ noch nicht begonnen';
     const rew = questRows(n.reward), q = questRt(n.id), taken = rew.filter(r => q && q.taken[r.item]).length;
-    const got = st === 1 ? questRows(n.items).map(r => `${Math.min(questGot(n, r.item), qNum(r.n))}/${qNum(r.n)} ${ITEMS[r.item].name}`).join(', ')
+    const got = st === 1 ? [...questRows(n.items).map(r => `${Math.min(questGot(n, r.item), qNum(r.n))}/${qNum(r.n)} ${ITEMS[r.item].name}`), ...questTasks(n).map(t => `${questTaskGot(n, t)}/${qNum(t.n)} ${questTaskText(t)}`)].join(', ')
       : st === 2 && rew.length ? (taken >= rew.length ? '🎁 Belohnung abgeholt' : `🎁 Belohnung ${taken}/${rew.length} abgeholt`) : '';
     box.append(el('div', { class: 'qs-row' },
       el('div', { class: 'qs-main' },
@@ -3434,9 +3448,15 @@ function demoInfo() {
   if (v) return (DEMO_NAMES.includes(world.name) ? '' : 'aus Demo, ') + 'Version ' + v;
   return world && DEMO_NAMES.includes(world.name) ? 'ältere Version' : '';
 }
-const GAME_VERSION = '0.14b';   // Zahl = Version im Verlauf, Buchstabe = Unterversion (nur im Pausenmenü)
+const GAME_VERSION = '0.15';   // Zahl = Version im Verlauf, Buchstabe = Unterversion (nur im Pausenmenü)
 const TEACHER_PDF = 'docs/misGame-Kommentar-Lehrpersonen.pdf';   // Pausenmenü: über der Versionsnummer
 const CONTACT_MAIL = 'adrian.degonda@gmail.com';
+// E-Mail als Symbol: öffnet eine neue E-Mail mit Betreff „misGame“
+function mailIcon() {
+  const a = el('a', { class: 'mail-ico', href: 'mailto:' + CONTACT_MAIL + '?subject=misGame', title: 'E-Mail schreiben', 'aria-label': 'E-Mail schreiben' });
+  a.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 7.5l8 6 8-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
+  return a;
+}
 // Aktualisierungsverlauf (Pausenmenü → Version anklicken), neueste zuerst
 const CHANGELOG = [
   ['Geplante Features', [
@@ -3445,6 +3465,11 @@ const CHANGELOG = [
     'Neue Gebäude und Möbel',
     'Teilen von Welten',
     'Multiplayer',
+  ]],
+  ['0.15', [
+    'Questsystem: Aufgaben-Quests (was machen, Ziel, wie oft) im Gesprächs-Editor',
+    'Quest-Tracker oben rechts: ein-/ausblenden, Quests markieren',
+    'Demo: Sabrina möchte, dass du die Katzen fütterst',
   ]],
   ['0.14', [
     'Schneelandschaft (Kalender wechselt Sommer und Winter) und Schlafen im Bett',
@@ -3690,7 +3715,8 @@ function openMenu() {
         sub('info', 'Infos zum Spiel',
           el('div', { class: 'menu-info' },
             el('div', { class: 'mc-title', text: 'Entwicklung' }),
-            el('p', {}, 'Adrian Degonda (', el('a', { href: 'mailto:' + CONTACT_MAIL, text: CONTACT_MAIL }), ')'),
+            el('p', { class: 'info-dev' }, 'Adrian Degonda', mailIcon()),
+            el('p', { text: 'Sabrina Meier' }),
             el('div', { class: 'info-head', text: 'Demo' }),
             el('div', { class: 'mc-title', text: 'Musik' }),
             el('p', { text: 'Nadal (Gion Andrea Casanova, arr. Michael Cadruvi)' }),

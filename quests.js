@@ -30,7 +30,69 @@ function allQuestNodes() {
 }
 const questLabel = (n, o) => n.name || ('Quest von ' + ((o && o.name) || 'Person'));
 const questGot = (n, k) => { const q = questRt(n.id); return q ? q.got[k] || 0 : 0; };
-const questDelivered = n => questRows(n.items).every(r => questGot(n, r.item) >= qNum(r.n));
+const questItemsIn = n => questRows(n.items).every(r => questGot(n, r.item) >= qNum(r.n));
+const questDelivered = n => questItemsIn(n) && questTasksDone(n);
+// alles abgegeben bzw. im Inventar und alle Aufgaben erledigt → bereit zum Abgeben
+const questReady = n => questTasksDone(n) && questRows(n.items).every(r => questGot(n, r.item) + countItem(r.item) >= qNum(r.n));
+
+/* ------------------------------------------------------------ Aufgaben: was machen · Ziel · wie oft
+   Knoten: tasks:[{ id, act, target: '' (beliebig) | 'id:<Objekt>' | 'sp:<Tierart>', item, n }]
+   Spielstand: rt.quests[id].done[taskId] = Anzahl */
+const QUEST_ACTS = {
+  feed: { label: 'füttern', tgt: 'animal', item: true },
+  pet: { label: 'streicheln', tgt: 'animal' },
+  talk: { label: 'ansprechen', tgt: 'npc' },
+  chop: { label: 'Baum fällen' },
+  mine: { label: 'Stein abbauen' },
+  harvest: { label: 'Heu ernten' },
+  fish: { label: 'Fisch angeln' },
+};
+const questTasks = n => (n.tasks || []).filter(t => QUEST_ACTS[t.act]);
+const questTaskGot = (n, t) => { const q = questRt(n.id); return Math.min(qNum(t.n), (q && q.done && q.done[t.id]) || 0); };
+const questTasksDone = n => questTasks(n).every(t => questTaskGot(n, t) >= qNum(t.n));
+function questFindObj(id) {
+  for (const m of Object.values(world.maps)) for (const o of m.objects) if (String(o.id) === String(id)) return o;
+  return null;
+}
+function questTargetName(t) {
+  const a = QUEST_ACTS[t.act];
+  if (!a || !a.tgt) return '';
+  const tg = t.target || '';
+  if (tg.startsWith('id:')) { const o = questFindObj(tg.slice(3)); return (o && o.name) || '?'; }
+  if (tg.startsWith('sp:')) return (SPECIES[tg.slice(3)] || {}).label || 'Tier';
+  return a.tgt === 'npc' ? 'eine Person' : 'ein Tier';
+}
+function questTaskText(t) {
+  const a = QUEST_ACTS[t.act], tg = questTargetName(t), it = t.item && ITEMS[t.item] ? ITEMS[t.item].name : '';
+  if (t.act === 'feed') return `${tg} ${it ? 'mit ' + it + ' ' : ''}füttern`;
+  if (t.act === 'pet') return `${tg} streicheln`;
+  if (t.act === 'talk') return `mit ${tg === 'eine Person' ? 'jemandem' : tg} sprechen`;
+  return a.label;
+}
+// Ereignis aus dem Spiel → passende Aufgaben aktiver Quests zählen
+function questTask(act, o, item) {
+  if (!world || !rt) return;
+  let hit = false;
+  for (const { n } of allQuestNodes()) {
+    if (questState(n.id) !== 1) continue;
+    for (const t of questTasks(n)) {
+      if (t.act !== act || questTaskGot(n, t) >= qNum(t.n)) continue;
+      const tg = t.target || '';
+      if (tg.startsWith('id:') && !(o && String(o.id) === tg.slice(3))) continue;
+      if (tg.startsWith('sp:') && !(o && o.species === tg.slice(3))) continue;
+      if (t.item && item !== t.item) continue;
+      const q = questRt(n.id); q.done = q.done || {};
+      q.done[t.id] = (q.done[t.id] || 0) + 1;
+      hit = true;
+      if (questTaskGot(n, t) >= qNum(t.n)) {
+        const p = world.player;
+        addFloater('✔ ' + questTaskText(t), p.x, p.y - 70, '#3fa34d');
+        if (typeof sfx === 'function') sfx('craft');
+      }
+    }
+  }
+  if (hit) { renderQuestLog(); saveGameSoon(); }
+}
 const questRewardLeft = n => { const q = questRt(n.id); return questRows(n.reward).filter(r => !(q && q.taken[r.item])); };
 
 /* ------------------------------------------------------------ Im Gespräch */
@@ -89,6 +151,13 @@ function renderQuestDialog() {
         el('span', { class: 'qd-name', text: ITEMS[r.item].name }),
         el('span', { class: 'qd-num', text: `${got}/${need}` }),
         el('span', { class: 'qd-have', text: full ? '✔' : `du hast ${have}` })));
+    }
+    for (const t of questTasks(n)) {   // Aufgaben: nur anzeigen – erledigt wird draussen in der Welt
+      const need = qNum(t.n), got = questTaskGot(n, t), ok = got >= need;
+      box.append(el('div', { class: 'qd-item task' + (ok ? ' full' : '') },
+        el('span', { class: 'qd-tico', text: ok ? '✔' : '○' }),
+        el('span', { class: 'qd-name', text: questTaskText(t) }),
+        el('span', { class: 'qd-num', text: `${got}/${need}` })));
     }
   } else {
     const rew = questRows(n.reward);
@@ -179,7 +248,7 @@ function npcQuestMark(o) {
   let mark = null;
   for (const n of o.talk.nodes) if (n.type === 'quest') {
     const s = questState(n.id);
-    if (s === 1) return questDelivered(n) || questRows(n.items).every(r => questGot(n, r.item) + countItem(r.item) >= qNum(r.n)) ? 'ready' : 'active';
+    if (s === 1) return questDelivered(n) || questReady(n) ? 'ready' : 'active';
     if (s === 0) mark = 'new';
   }
   return mark;
@@ -204,34 +273,79 @@ function drawQuestMarkers(list) {
   }
 }
 
-/* ------------------------------------------------------------ Anzeige oben rechts */
-const SHOW_QUEST_LOG = false;   // Quest-Liste oben rechts (vorerst aus)
+/* ------------------------------------------------------------ Quest-Tracker oben rechts (über dem Tutorial)
+   aktive Quests mit Fortschritt · Kopf klicken = ein-/ausblenden · ☆ = markieren (oben, Ziele in der Welt angezeigt) */
+const questMarked = id => !!(rt.questMark && rt.questMark[id]);
+function questToggleMark(id) {
+  rt.questMark = rt.questMark || {};
+  if (rt.questMark[id]) delete rt.questMark[id]; else rt.questMark[id] = 1;
+  renderQuestLog(); saveGameSoon();
+}
+const QL_FLAG = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M4 14V2.5M4 3h7.5l-2 3 2 3H4" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/></svg>';
+function qlFlag(attrs) { const b = el(attrs.onclick ? 'button' : 'span', { class: 'ql-flag', ...attrs }); b.innerHTML = QL_FLAG; return b; }
 function renderQuestLog() {
   const box = $('questLog');
   if (!box || !world || !rt) return;
-  if (!SHOW_QUEST_LOG) { box.classList.add('hidden'); return; }
-  const active = allQuestNodes().filter(({ n }) => questState(n.id) === 1);
+  const active = allQuestNodes().filter(({ n }) => questState(n.id) === 1)
+    .sort((x, y) => questMarked(y.n.id) - questMarked(x.n.id));
   box.innerHTML = '';
   box.classList.toggle('hidden', !active.length);
   if (!active.length) return;
   const zu = !!rt.questLogZu;
-  box.append(el('button', { class: 'ql-head', title: zu ? 'Aufklappen' : 'Zuklappen', onclick: () => { rt.questLogZu = !zu; renderQuestLog(); saveGameSoon(); } },
-    el('span', { class: 'ql-title', text: '❗ Quests' }), el('span', { class: 'ql-count', text: String(active.length) }), el('span', { class: 'ql-arrow', text: zu ? '▸' : '▾' })));
-  if (zu) return;
+  box.classList.toggle('zu', zu);
+  box.append(el('button', { class: 'ql-head', title: zu ? 'Quests einblenden' : 'Quests ausblenden', onclick: () => { rt.questLogZu = !zu; renderQuestLog(); saveGameSoon(); } },
+    el('span', { class: 'ql-title', text: 'Quests' }), el('span', { class: 'ql-count', text: String(active.length) }), el('span', { class: 'ql-arrow' })));
+  if (zu) {   // verkleinert: nur die markierten Quests mit Titel
+    for (const { n, o } of active) if (questMarked(n.id))
+      box.append(el('div', { class: 'ql-mini' + (questDelivered(n) || questReady(n) ? ' ready' : '') }, qlFlag({}), el('span', { text: questLabel(n, o) })));
+    return;
+  }
   for (const { n, o } of active) {
-    const delivered = questDelivered(n);
-    const ready = !delivered && questRows(n.items).every(r => questGot(n, r.item) + countItem(r.item) >= qNum(r.n));
-    box.append(el('div', { class: 'ql-quest' + (ready || delivered ? ' ready' : '') },
-      el('div', { class: 'ql-name', text: questLabel(n, o) }),
-      el('div', { class: 'ql-text', text: 'bei ' + (o.name || 'Person') }),
+    const delivered = questDelivered(n), ready = !delivered && questReady(n), mark = questMarked(n.id);
+    const row = (ok, lead, name, num) => el('div', { class: 'ql-item' + (ok ? ' ok' : '') }, lead, el('span', { class: 'ql-iname', text: name, title: name }), el('span', { class: 'ql-num', text: num }));
+    box.append(el('div', { class: 'ql-quest' + (mark ? ' mark' : '') },
+      el('div', { class: 'ql-qhead' },
+        el('div', { class: 'ql-name' }, questLabel(n, o), el('div', { class: 'ql-who', text: o.name || 'Person' })),
+        qlFlag({ title: mark ? 'Markierung aufheben' : 'Markieren: Ziele in der Welt zeigen', onclick: () => questToggleMark(n.id) })),
       el('div', { class: 'ql-items' }, questRows(n.items).map(r => {
         const need = qNum(r.n), got = Math.min(need, questGot(n, r.item)), have = countItem(r.item);
-        return el('div', { class: 'ql-item' + (got >= need ? ' ok' : '') },
-          el('img', { class: 'ql-icon', src: itemIcon(r.item), alt: '' }),
-          el('span', { class: 'ql-iname', text: ITEMS[r.item].name }),
-          el('span', { class: 'ql-num', text: got >= need ? `${need}/${need}` : `${got}/${need}` + (have ? ` (+${Math.min(have, need - got)})` : '') }));
+        return row(got >= need, el('img', { class: 'ql-icon', src: itemIcon(r.item), alt: '' }), ITEMS[r.item].name,
+          got >= need ? `${need}/${need}` : `${Math.min(need, got + have)}/${need}`);
+      }), questTasks(n).map(t => {
+        const need = qNum(t.n), got = questTaskGot(n, t);
+        return row(got >= need, el('span', { class: 'ql-box' }), questTaskText(t), need > 1 ? `${got}/${need}` : '');
       })),
-      delivered ? el('div', { class: 'ql-ready', text: '🎁 Belohnung abholen' }) : ready ? el('div', { class: 'ql-ready', text: '✔ Alles dabei – jetzt abgeben' }) : null));
+      delivered ? el('div', { class: 'ql-ready', text: 'Belohnung abholen bei ' + (o.name || 'der Person') }) : ready ? el('div', { class: 'ql-ready', text: 'Zurück zu ' + (o.name || 'der Person') }) : null));
+  }
+}
+// markierte Quests: Ziele (offene Aufgaben) bzw. die Person (alles erledigt) mit einem hüpfenden Pfeil zeigen
+function questMarkTargets() {
+  const out = new Set();
+  if (!rt || !rt.questMark) return out;
+  for (const { n, o } of allQuestNodes()) {
+    if (!questMarked(n.id) || questState(n.id) !== 1) continue;
+    if (questDelivered(n) || questReady(n)) { out.add(o); continue; }
+    for (const t of questTasks(n)) {
+      if (questTaskGot(n, t) >= qNum(t.n)) continue;
+      const tg = t.target || '';
+      if (tg.startsWith('id:')) { const x = questFindObj(tg.slice(3)); if (x) out.add(x); }
+      else if (tg.startsWith('sp:')) for (const x of map.objects) if (x.type === 'animal' && x.species === tg.slice(3)) out.add(x);
+    }
+  }
+  return out;
+}
+function drawQuestTargets(list) {
+  const tg = questMarkTargets();
+  if (!tg.size) return;
+  for (const o of list) {
+    if (!tg.has(o) || (dialog && dialog.o === o)) continue;
+    const h = o.type === 'animal' ? specOf(o).h : 52 * charScale(o);
+    const x = o.x, y = o.y - h - (o.type === 'npc' ? 30 : 14) + Math.sin(time * 4) * 3;
+    ctx.save();
+    ctx.fillStyle = '#f0b429'; ctx.strokeStyle = 'rgba(74,58,16,0.8)'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(x - 7, y - 9); ctx.lineTo(x + 7, y - 9); ctx.lineTo(x, y); ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    ctx.restore();
   }
 }
 
@@ -246,7 +360,8 @@ function questNodeStatus(n) {
     if (rew.length) rows.push(taken >= rew.length ? ['done', '🎁 Belohnung abgeholt'] : ['open', `🎁 Belohnung abgeholt: ${taken}/${rew.length}`]);
   } else if (st === 1) {
     const delivered = questDelivered(n);
-    rows.push(['run', '● läuft · ' + questRows(n.items).map(r => `${Math.min(questGot(n, r.item), qNum(r.n))}/${qNum(r.n)} ${ITEMS[r.item].name}`).join(', ')]);
+    rows.push(['run', '● läuft · ' + [...questRows(n.items).map(r => `${Math.min(questGot(n, r.item), qNum(r.n))}/${qNum(r.n)} ${ITEMS[r.item].name}`),
+      ...questTasks(n).map(t => `${questTaskGot(n, t)}/${qNum(t.n)} ${questTaskText(t)}`)].join(', ')]);
     if (delivered && rew.length) rows.push(['open', `🎁 Belohnung noch nicht abgeholt (${taken}/${rew.length})`]);
   } else rows.push(['new', '○ noch nicht begonnen']);
   return el('div', { class: 'gquest-st' }, rows.map(([k, t]) => el('div', { class: 'gq-' + k, text: t })));
@@ -274,6 +389,51 @@ function questItemRows(list, onChange) {
   render();
   return box;
 }
+// Aufgaben im Editor: was machen · Ziel · (Futter) · wie oft
+function questTargetOpts(act) {
+  const a = QUEST_ACTS[act];
+  if (!a || !a.tgt) return null;
+  const objs = [];
+  for (const m of Object.values(world.maps)) for (const o of m.objects) if (o.type === a.tgt && o.name) objs.push(o);
+  if (a.tgt === 'npc') return [['', 'irgendeine Person'], ...objs.map(o => ['id:' + o.id, o.name])];
+  const sps = [...new Set(objs.map(o => o.species).filter(k => SPECIES[k]))];
+  return [['', 'irgendein Tier'], ...sps.map(k => ['sp:' + k, 'jede ' + SPECIES[k].label]),
+    ...objs.map(o => ['id:' + o.id, `${o.name} (${(SPECIES[o.species] || {}).label || 'Tier'})`])];
+}
+function questFoodOpts(target) {
+  const sp = target && target.startsWith('sp:') ? target.slice(3) : target && target.startsWith('id:') ? (questFindObj(target.slice(3)) || {}).species : null;
+  const foods = sp && SPECIES[sp] ? SPECIES[sp].food : [...new Set(Object.values(SPECIES).flatMap(x => x.food))];
+  return [['', 'beliebigem Futter'], ...foods.filter(k => ITEMS[k]).map(k => [k, ITEMS[k].name])];
+}
+function questTaskRows(list, onChange) {
+  const box = el('div', { class: 'cond' });
+  const sel = (opts, value, on) => {
+    const s = el('select', { class: 'qsel-item' }, opts.map(([v, t]) => el('option', { value: v, text: t })));
+    s.value = opts.some(([v]) => v === value) ? value : opts[0][0];
+    s.addEventListener('change', () => { pushUndo(); on(s.value); render(); onChange(); scheduleSave(); });
+    return s;
+  };
+  const render = () => {
+    box.innerHTML = '';
+    if (!list.length) box.append(el('div', { class: 'cond-none', text: 'nichts' }));
+    list.forEach((t, i) => {
+      const num = el('input', { type: 'text', class: 'val qnum', value: String(t.n), placeholder: '1', title: 'wie oft' });
+      bindInput(num, v => { t.n = qNum(v); onChange(); });
+      const tOpts = questTargetOpts(t.act);
+      const row1 = el('div', { class: 'cond-row' },
+        sel(Object.entries(QUEST_ACTS).map(([k, a]) => [k, a.label[0].toUpperCase() + a.label.slice(1)]), t.act, v => { t.act = v; t.target = ''; t.item = ''; }),
+        num, el('span', { class: 'qmal', text: '×' }),
+        miniBtn('✕', 'Aufgabe entfernen', () => { pushUndo(); list.splice(i, 1); render(); onChange(); scheduleSave(); }, 'x'));
+      const rows = [row1];
+      if (tOpts) rows.push(el('div', { class: 'cond-row' }, el('span', { class: 'qfuer', text: 'Ziel' }), sel(tOpts, t.target || '', v => { t.target = v; if (t.item && !questFoodOpts(v).some(([k]) => k === t.item)) t.item = ''; })));
+      if (QUEST_ACTS[t.act] && QUEST_ACTS[t.act].item) rows.push(el('div', { class: 'cond-row' }, el('span', { class: 'qfuer', text: 'mit' }), sel(questFoodOpts(t.target), t.item || '', v => { t.item = v; })));
+      box.append(el('div', { class: 'trade-row' }, ...rows));
+    });
+    box.append(el('button', { class: 'add', text: '+ Aufgabe', onclick: () => { pushUndo(); list.push({ id: gid(), act: 'feed', target: '', item: '', n: 1 }); render(); onChange(); scheduleSave(); } }));
+  };
+  render();
+  return box;
+}
 function questInspector(n, onChange) {
   const name = el('input', { type: 'text', value: n.name || '', placeholder: 'z. B. Holz für Lili (optional)' });
   bindInput(name, v => { n.name = v; onChange(); });
@@ -286,10 +446,11 @@ function questInspector(n, onChange) {
   const rtext = el('textarea', { rows: 2, value: n.rewardText || '', placeholder: 'Danke! Hier ist deine Belohnung:' });
   bindInput(rtext, v => { n.rewardText = v; recReward.refresh(); onChange(); });
   return el('div', {},
-    el('p', { class: 'hint', text: 'Die Person sagt, was sie möchte. Ist bei „Muss abgegeben werden“ nichts eingetragen, ist es ein Geschenk: Es gibt gleich die Belohnung. Im Spiel klickt man die Sachen an – jeder Klick gibt 1 Stück aus dem Inventar ab. Erst wenn alles abgegeben und die Belohnung abgeholt ist, geht es beim Ausgang weiter. Bis dahin bleibt das Gespräch hier stehen, auch beim nächsten Ansprechen.' }),
+    el('p', { class: 'hint', text: 'Die Person sagt, was sie möchte. Aufgaben (z. B. eine Katze mit Fisch füttern) erledigt man draussen in der Welt; der Fortschritt steht im Quest-Tracker oben rechts. Ist nichts eingetragen, ist es ein Geschenk: Es gibt gleich die Belohnung. Im Spiel klickt man die Sachen an – jeder Klick gibt 1 Stück aus dem Inventar ab. Erst wenn alles abgegeben und die Belohnung abgeholt ist, geht es beim Ausgang weiter. Bis dahin bleibt das Gespräch hier stehen, auch beim nächsten Ansprechen.' }),
     el('div', { class: 'ilabel', text: 'Name (für die Quest-Liste)' }), name,
     el('div', { class: 'ilabel', text: 'Person sagt' }), text, recText.el,
     el('div', { class: 'ilabel', text: 'Muss abgegeben werden' }), questItemRows(n.items = n.items || [], onChange),
+    el('div', { class: 'ilabel', text: 'Muss erledigt werden (was · Ziel · wie oft)' }), questTaskRows(n.tasks = n.tasks || [], onChange),
     el('div', { class: 'ilabel', text: 'Belohnung' }), questItemRows(n.reward = n.reward || [], onChange),
     el('div', { class: 'ilabel', text: 'Person sagt bei der Belohnung' }), rtext, recReward.el,
     el('p', { class: 'hint', text: 'Quest-Marker über der Person: unter Verhalten einschalten. In Bedingungen heisst diese Quest „' + questLabel(n, gEd && gEd.o) + ' (Quest)“: 0 = nicht begonnen, 1 = aktiv, 2 = erledigt.' }));
