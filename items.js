@@ -643,8 +643,16 @@ function findWaterNear(x, y, r) {
 function startFishing() {
   const p = world.player, w = findWaterNear(p.x, p.y, 44);
   if (!w) return;
-  p._fish = { t: 1.6 + Math.random() * 2.2, bx: w.x, by: w.y };
-  p._dir = { x: Math.sign(w.x - p.x) * (Math.abs(w.x - p.x) > Math.abs(w.y - p.y) ? 1 : 0), y: Math.abs(w.y - p.y) >= Math.abs(w.x - p.x) ? Math.sign(w.y - p.y) : 0 };
+  const dir = { x: Math.sign(w.x - p.x) * (Math.abs(w.x - p.x) > Math.abs(w.y - p.y) ? 1 : 0), y: Math.abs(w.y - p.y) >= Math.abs(w.x - p.x) ? Math.sign(w.y - p.y) : 0 };
+  // Schwimmer bis zu zwei Felder weiter rauswerfen – nur so weit, wie durchgehend Wasser ist
+  let bx = w.x, by = w.y;
+  for (let k = 1; k <= 2; k++) {
+    const nx = w.x + dir.x * T * k, ny = w.y + dir.y * T * k;
+    if (tileAt(Math.floor(nx / T), Math.floor(ny / T)) !== 3) break;
+    bx = nx; by = ny;
+  }
+  p._fish = { t: 1.6 + Math.random() * 2.2, bx, by };
+  p._dir = dir;
 }
 function updatePlayerExtras(dt, moving) {
   const p = world.player;

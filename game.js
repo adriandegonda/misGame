@@ -1120,7 +1120,7 @@ function demoWorld() {
   const mila = add('cat', 30, 29, { name: 'Mila', color: '#e39a4f' });   // rot getigert
   const kit = add('cat', 36, 34, { name: 'Kit', color: '#5d5d66' });    // grau
   // Sabrina: beide Katzen sollen je einen Fisch bekommen (Quest mit Aufgaben)
-  const sabrina = add('npc', 25, 33, {
+  const sabrina = add('npc', 37, 24, {
     name: 'Sabrina', body: 'frau', color: '#5b8dd9', hair: '#d9d2c5', skin: '#f2cfae', questMarker: true,
     talk: flowTalk([
       { type: 'say', lines: ['Hallo!', 'Siehst du die Katzen Mila und Kit? Die zwei haben bestimmt Hunger.'] },
@@ -1165,6 +1165,11 @@ function applyDemoAudio(data) {
       const r = DEMO_AUDIO.lines[o.name + '|' + line];
       if (r) (n.audio = n.audio || {})[i] = r;
     });
+    for (const n of o.talk.nodes) if (n.type === 'quest') {   // Quest: Auftragstext und Dank
+      const a = DEMO_AUDIO.lines[o.name + '|' + n.text], b = DEMO_AUDIO.lines[o.name + '|' + n.rewardText];
+      if (a) (n.audio = n.audio || {})[0] = a;
+      if (b) (n.rewardAudio = n.rewardAudio || {})[0] = b;
+    }
   }
   if (typeof importAudio === 'function') importAudio(DEMO_AUDIO.clips);
   return data;
@@ -1913,7 +1918,7 @@ function update(dt) {
     const k = Math.min(1, dt * (talkO ? 4 : 7));
     cam.x += (fx - cam.x) * k;
     cam.y += (fy - cam.y) * k;
-    const tz = talkO ? Math.max(cam.base, 3.8) : cam.base;   // im Gespräch nah heran
+    const tz = talkO ? Math.max(cam.base, 5.5) : cam.base;   // im Gespräch nah heran
     cam.zoom += (tz - cam.zoom) * Math.min(1, dt * 3.5);
   } else if (ix || iy) {
     const sp = 600 * dt / cam.zoom * (keys.ShiftLeft || keys.ShiftRight ? 2 : 1);
@@ -2884,6 +2889,11 @@ function buildPalette() {
     b.append(makeIcon(TOOLS.find(t => t.id === c.icon), 24), el('span', { text: c.label }));
     col.append(b);
   }
+  // Figur aus einer Datei importieren (Export im Fenster der Person)
+  const imp = el('button', { class: 'catbtn', title: 'Figur aus Datei importieren', onclick: pickFigurFile });
+  imp.innerHTML = '<svg class="caticon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="M7.5 10.5 12 15l4.5-4.5"/><path d="M5 19h14"/></svg>';
+  imp.append(el('span', { text: 'Importieren' }));
+  col.append(imp);
   // eigene Kachel "Welt" unterhalb: Einstellungen, Audio, Variablen
   const WORLD_ENTRIES = [
     ['welt-set', 'Einstellungen', '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>'],
@@ -3200,6 +3210,7 @@ function buildPanel(keepScroll) {
 
   const row = el('div', { class: 'row' });
   if (s.type === 'fence') row.append(el('button', { class: 'btn solid', text: '⟳ Drehen (R)', onclick: rotate }));
+  if (s.type === 'npc') row.append(el('button', { class: 'btn solid', text: 'Exportieren', title: 'Person mit Aussehen, Gesprächen, Quests und Aufnahmen als Datei speichern', onclick: () => exportFigur(s) }));
   if (s.type !== 'player') row.append(el('button', { class: 'btn solid danger', text: 'Löschen (Entf)', onclick: () => { pushUndo(); removeObj(s); scheduleSave(); } }));
   if (row.childNodes.length) P.append(row);
   if (keepScroll) P.scrollTop = scroll;

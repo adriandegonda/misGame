@@ -576,9 +576,8 @@ body.play #help { display: none; }
 .ql-quest.mark .ql-flag, .ql-mini .ql-flag { opacity: 1; color: #c9461c; }
 .ql-items { display: flex; flex-direction: column; gap: 3px; margin-top: 6px; padding-left: 22px; }
 .ql-item { display: flex; align-items: center; gap: 7px; font-size: 12.5px; }
-.ql-box { flex: none; width: 11px; height: 11px; border: 1.5px solid rgba(0,0,0,0.35); border-radius: 3px; position: relative; }
-.ql-item.ok .ql-box { border-color: var(--accent); background: var(--accent); }
-.ql-item.ok .ql-box::after { content: ''; position: absolute; left: 3px; top: 0.5px; width: 3px; height: 6px; border: solid #fff; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.ql-box { flex: none; box-sizing: border-box; width: 13px; height: 13px; border: 1.5px solid rgba(0,0,0,0.35); border-radius: 3px; background: center / 9px 9px no-repeat; }
+.ql-item.ok .ql-box { border-color: var(--accent); background-color: var(--accent); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M2 5.2 4.1 7.2 8 2.9' fill='none' stroke='%23fff' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
 .ql-icon { width: 18px; height: 18px; flex: none; margin: -3px -2px; }
 .ql-iname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ql-item.ok .ql-iname { text-decoration: line-through; opacity: .45; }
