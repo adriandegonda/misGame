@@ -771,6 +771,7 @@ function load(raw) {
   gameTitleUpdate();
   if (typeof renderQuestLog === 'function') renderQuestLog();
   applyModules();
+  demoWarnUpdate();
 }
 /* ------------------------------------------------------------ Module (pro Welt ein-/ausschaltbar) */
 const MODULES = [
@@ -998,9 +999,9 @@ function demoWorld() {
   objs.push(makeObj('well', 33 * T, 25.3 * T, { v: 0.5 }));
   for (const [tx, ty] of [[29, 21], [36, 21], [29, 28], [36, 28]]) add('lamp', tx, ty);
   add('sign', 34, 29, { title: 'Herzlich\nwillkommen', lines: ['Willkommen in der Demo!', 'Nordwest: Taverne  ·  Südwest: Laden  ·  Osten: Froschteich', 'Bitte nicht die Blumen zertrampeln.', 'Alles, was du hier siehst, kannst du selber nachbauen.'] });
-  // Radio auf einem Tisch beim Schild: Nadal, Roda Mulin (nur in der Nähe) · eingebaute Hintergrundmusik
+  // Radio auf einem Tisch beim Schild: Roda Mulin (startet damit), Nadal (nur in der Nähe) · eingebaute Hintergrundmusik
   const radioTable = add('table', 36, 31);
-  add('radio', 36, 31, { vol: 0.5, songs: [{ src: 'music/nadal.m4a', name: 'Nadal' }, { src: 'music/roda-mulin.m4a', name: 'Roda Mulin' }, { syn: 'dorf', name: 'Hintergrundmusik' }] }).y = radioTable.y + 1;
+  add('radio', 36, 31, { vol: 0.5, songs: [{ src: 'music/roda-mulin.m4a', name: 'Roda Mulin' }, { src: 'music/nadal.m4a', name: 'Nadal' }, { syn: 'dorf', name: 'Hintergrundmusik' }] }).y = radioTable.y + 1;
   add('sign', 37, 31, { title: '♫', lines: ['Nimmt deine Musik mit.'] });
 
   for (let tx = 14; tx < 20; tx++) { add('fence', tx, 29); if (tx !== 17) add('fence', tx, 35); }
@@ -1119,6 +1120,7 @@ function demoWorld() {
   for (const [tx, ty] of [[10, 20], [16, 41], [58, 14]]) add('rabbit', tx, ty);
   const mila = add('cat', 30, 29, { name: 'Mila', color: '#e39a4f' });   // rot getigert
   const kit = add('cat', 36, 34, { name: 'Kit', color: '#5d5d66' });    // grau
+  add('cat', 45, 25, { name: 'Bonnie', color: '#a4a5ad', long: true });   // grau, Langhaar
   // Sabrina: beide Katzen sollen je einen Fisch bekommen (Quest mit Aufgaben)
   const sabrina = add('npc', 37, 24, {
     name: 'Sabrina', body: 'frau', color: '#5b8dd9', hair: '#d9d2c5', skin: '#f2cfae', questMarker: true,
@@ -1899,6 +1901,7 @@ function update(dt) {
     }
     updateRobots(dt);
     updateDay(dt);
+    if (typeof updateSky === 'function') updateSky(dt);
     updatePlayerExtras(dt, !dialog && !invOpen && (ix || iy));
     if (typeof updateIdleTalk === 'function') updateIdleTalk(dt);
     updateVarHud();
@@ -2359,6 +2362,7 @@ function render() {
     else DEFS[o.type].draw(ctx, o);
   }
 
+  if (typeof drawSky === 'function') drawSky();   // Vögel und Wolken mit Schatten
   if (typeof drawSnowfall === 'function') drawSnowfall();   // Schneefall
   if (mode === 'play') drawNight(list);          // Tag / Nacht (Namen und Hinweise bleiben gut lesbar)
   if (mode === 'play') { drawQuestMarkers(list); drawQuestTargets(list); }   // unter den Namen: das Schild deckt das Zeichen zu, wenn man näher kommt
@@ -3461,7 +3465,7 @@ function demoInfo() {
   if (v) return (DEMO_NAMES.includes(world.name) ? '' : 'aus Demo, ') + 'Version ' + v;
   return world && DEMO_NAMES.includes(world.name) ? 'ältere Version' : '';
 }
-const GAME_VERSION = '0.15b';   // Zahl = Version im Verlauf, Buchstabe = Unterversion (nur im Pausenmenü)
+const GAME_VERSION = '0.15c';   // Zahl = Version im Verlauf, Buchstabe = Unterversion (nur im Pausenmenü)
 const TEACHER_PDF = 'docs/misGame-Kommentar-Lehrpersonen.pdf';   // Pausenmenü: über der Versionsnummer
 const CONTACT_MAIL = 'adrian.degonda@gmail.com';
 // E-Mail als Symbol: öffnet eine neue E-Mail mit Betreff „misGame“
@@ -3762,6 +3766,18 @@ function peekModeSeg() {
 peekModeSeg();
 
 // Spielname: Fenstertitel + Dateiname beim Export
+// Alte Demo geladen: Hinweis oben (wegklickbar; gilt für diese Demo-Version)
+function demoWarnUpdate() {
+  const v = world && world.settings && world.settings.demo;
+  const old = world && DEMO_NAMES.includes(world.name) && v !== GAME_VERSION && localStorage.getItem('misgame-demoWarnZu') !== String(v);
+  let box = $('demoWarn');
+  if (!old) { if (box) box.remove(); return; }
+  if (box) return;
+  box = el('div', { id: 'demoWarn' },
+    el('span', { text: 'Alte Version der Demo. Im Menü kannst du die neue Demo laden.' }),
+    el('button', { class: 'dw-x', title: 'Ausblenden', 'aria-label': 'Ausblenden', text: '✕', onclick: () => { localStorage.setItem('misgame-demoWarnZu', String(v)); box.remove(); } }));
+  document.body.append(box);
+}
 function gameTitleUpdate() { document.title = (world && world.name ? world.name + ' – ' : '') + 'misGame'; }
 function exportFileName() {
   const slug = String((world && world.name) || 'meine-welt').trim().toLowerCase()

@@ -142,7 +142,7 @@ const SPECIES = {
 };
 const ANIMAL_ALIAS = { cow: 'kuh', donkey: 'esel', rabbit: 'hase', cat: 'katze' };
 const SMALL_ANIMAL = new Set(['hase', 'katze']);
-const CAT_COLORS = ['#e39a4f', '#5d5d66', '#3a3438', '#f2ede4', '#b9875a'];
+const CAT_COLORS = ['#e39a4f', '#5d5d66', '#a4a5ad', '#3a3438', '#f2ede4', '#b9875a'];
 const specOf = o => SPECIES[o.species] || SPECIES.kuh;
 function animalState(o) {
   let s = rt.animals[o.id];
@@ -205,19 +205,28 @@ function drawRabbit(c, mv, ph) {
   circle(c, 11, -12 + bob, 1, '#e08a8a');
 }
 // Katze (Seitenansicht, schaut nach rechts); Fellfarbe je Katze
-function drawCat(c, mv, ph, col) {
+function drawCat(c, mv, ph, col, long) {
   col = col || '#e39a4f';
   const sw = mv ? Math.sin(ph) * 2.2 : 0, bob = mv ? -Math.abs(Math.sin(ph)) * 1.2 : 0;
   const D = shade(col, -0.28), L = shade(col, 0.25);
   const wag = Math.sin(time * 2.2 + (mv ? ph : 0)) * 3;
   shadow(c, 0, 0, 12, 3.5);
   rrect(c, -8 - sw, -8, 3, 8, 1.5, D); rrect(c, 5 + sw, -8, 3, 8, 1.5, D);                // hintere Beine
-  c.strokeStyle = col; c.lineWidth = 3.4; c.lineCap = 'round';
-  c.beginPath(); c.moveTo(-9, -12 + bob); c.quadraticCurveTo(-19, -12, -17 + wag * 0.4, -24 + bob); c.stroke();   // Schwanz
-  ellipse(c, -1, -12 + bob, 11, 6.2, col);                                                    // Körper
-  c.strokeStyle = D; c.lineWidth = 1.4; c.beginPath();
-  for (const x of [-6, -2, 2]) { c.moveTo(x - 1, -17.5 + bob); c.quadraticCurveTo(x + 1, -14 + bob, x, -11 + bob); }
-  c.stroke();
+  c.strokeStyle = col; c.lineWidth = long ? 7 : 3.4; c.lineCap = 'round';
+  c.beginPath(); c.moveTo(-9, -12 + bob); c.quadraticCurveTo(-19, -12, -17 + wag * 0.4, -24 + bob); c.stroke();   // Schwanz (Langhaar: buschig)
+  if (long) {
+    // Langhaar: flauschiger Körper aus Büscheln, ohne Streifen
+    for (const [x, y, r] of [[-9, -11, 5], [-5, -16.5, 5], [1, -17.5, 5], [6, -15.5, 4.6], [-6, -8.5, 4.2], [4, -8.8, 4.2]]) circle(c, x, y + bob, r, col);
+    ellipse(c, -1, -12 + bob, 11.5, 7, col);
+    c.strokeStyle = L; c.lineWidth = 1; c.beginPath();
+    for (const x of [-7, -3, 1, 5]) { c.moveTo(x, -18 + bob); c.lineTo(x + 1.5, -15.5 + bob); }
+    c.stroke();
+  } else {
+    ellipse(c, -1, -12 + bob, 11, 6.2, col);                                                  // Körper
+    c.strokeStyle = D; c.lineWidth = 1.4; c.beginPath();
+    for (const x of [-6, -2, 2]) { c.moveTo(x - 1, -17.5 + bob); c.quadraticCurveTo(x + 1, -14 + bob, x, -11 + bob); }
+    c.stroke();
+  }
   ellipse(c, 1, -8.5 + bob, 6, 2.2, L);                                                       // Bauch
   rrect(c, -5 + sw, -8, 3, 8, 1.5, col); rrect(c, 7 - sw, -8, 3, 8, 1.5, col);               // vordere Beine
   const hx = 10, hy = -19 + bob;
@@ -225,6 +234,7 @@ function drawCat(c, mv, ph, col) {
   poly(c, [hx + 1, hy - 5, hx + 5, hy - 11, hx + 5.8, hy - 2.5], col);
   poly(c, [hx - 4.4, hy - 4.5, hx - 3.9, hy - 8.8, hx - 1.8, hy - 5.4], '#f0b8b8');
   poly(c, [hx + 2.2, hy - 5.3, hx + 4.6, hy - 8.8, hx + 4.9, hy - 4], '#f0b8b8');
+  if (long) for (const [x, y, r] of [[-4.5, 2.5, 3.4], [-1.5, 5, 3.4], [2.5, 5.2, 3], [-5, -1.5, 2.8]]) circle(c, hx + x, hy + y, r, L);   // Halskrause
   circle(c, hx, hy, 6.4, col);                                                                // Kopf
   ellipse(c, hx + 3.2, hy + 2.2, 3.2, 2.2, L);                                                // Schnauze
   circle(c, hx - 1, hy - 1, 1.15, '#222'); circle(c, hx + 3.6, hy - 1, 1.15, '#222');        // Augen
@@ -238,7 +248,7 @@ function drawAnimal(c, o) {
   if (o._left) c.scale(-1, 1);
   if (o.species === 'esel') drawDonkey(c, mv, ph);
   else if (o.species === 'hase') drawRabbit(c, mv, ph);
-  else if (o.species === 'katze') drawCat(c, mv, ph, o.color);
+  else if (o.species === 'katze') drawCat(c, mv, ph, o.color, o.long);
   else drawCow(c, mv, ph);
   c.restore();
 }
@@ -411,6 +421,7 @@ function animalEditor(s) {
       class: 'sw' + ((s.color || CAT_COLORS[0]) === c ? ' active' : ''), style: `background:${c}`, title: c,
       onclick: () => { pushUndo(); s.color = c; scheduleSave(); buildPanel(true); },
     })))) : null,
+    s.species === 'katze' ? checkIn('Langhaar', s.long, v => { s.long = v || undefined; }) : null,
     checkIn('freundlich (zahm) – läuft nicht weg', s.tame, v => { s.tame = v; delete rt.animals[s.id]; }),
     field('Hunger beim Start (0 = satt, 100 = sehr hungrig)', textIn(String(s.hunger ?? 60), v => { s.hunger = clamp(parseInt(v, 10) || 0, 0, 100); delete rt.animals[s.id]; }, { ph: '60' })),
     field('Bereich', regionSelect(s, '— rund um den Startpunkt'), '– wo das Tier herumläuft'),
