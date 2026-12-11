@@ -97,6 +97,29 @@ const ITEMS = {
   } },
   holz: { name: 'Holz', stack: 50, draw(c) { c.rotate(-0.3); logShape(c, -1, 5, 26, '#8d6643', '#e0bb85'); logShape(c, 2, -5, 24, '#9a7148', '#e8c793'); } },
   stein: { name: 'Stein', stack: 50, draw(c) { poly(c, [-12, 6, -13, -3, -5, -11, 7, -10, 13, -1, 11, 8, -2, 11], '#8e8b84'); poly(c, [-9, -3, -4, -8, 6, -8, 9, -1, 1, 1], '#b4b1aa'); } },
+  brett: { name: 'Brett', stack: 50, draw(c) {
+    c.rotate(-0.35);
+    for (const [y, col, hi] of [[5, '#a77a4c', '#c99f6e'], [-4, '#b98b5a', '#dcb582']]) {
+      rrect(c, -14, y - 3.5, 28, 7, 1.5, col); rrect(c, -14, y - 3.5, 28, 2, 1, hi);
+      c.fillStyle = '#7b5636'; c.fillRect(-8, y - 1, 5, 1); c.fillRect(4, y + 1, 6, 1);
+    }
+  } },
+  edelstein: { name: 'Edelstein', stack: 20, hint: 'Besondere Währung: Händler Guido im Laden tauscht Edelsteine gegen Seile.', draw(c) {
+    poly(c, [-12, -4, -6, -11, 6, -11, 12, -4, 0, 12], '#2f9e8f');
+    poly(c, [-12, -4, 12, -4, 0, 12], '#1f7a6e');
+    poly(c, [-6, -11, 6, -11, 3, -4, -3, -4], '#7fe0d0');
+    poly(c, [-12, -4, -6, -11, -3, -4], '#4cc2b0'); poly(c, [12, -4, 6, -11, 3, -4], '#4cc2b0');
+    poly(c, [-3, -4, 3, -4, 0, 12], '#2f9e8f');
+    c.fillStyle = 'rgba(255,255,255,0.8)'; c.beginPath(); c.ellipse(-2, -8, 2.2, 1, -0.3, 0, Math.PI * 2); c.fill();
+  } },
+  seil: { name: 'Seil', stack: 10, draw(c) {
+    c.lineCap = 'round';
+    for (const [r, col] of [[11, '#a8864f'], [7.5, '#c4a265'], [4, '#a8864f']]) { c.strokeStyle = col; c.lineWidth = 3.4; c.beginPath(); c.ellipse(0, 1, r, r * 0.78, 0, 0, Math.PI * 2); c.stroke(); }
+    c.strokeStyle = '#d9bd84'; c.lineWidth = 3.4; c.beginPath(); c.moveTo(9, 6); c.quadraticCurveTo(15, 10, 12, 14); c.stroke();
+    c.strokeStyle = 'rgba(90,64,30,0.5)'; c.lineWidth = 1; c.beginPath();
+    for (let a = 0; a < 6.2; a += 0.7) { c.moveTo(Math.cos(a) * 9.5, 1 + Math.sin(a) * 7.4); c.lineTo(Math.cos(a + 0.2) * 12.5, 1 + Math.sin(a + 0.2) * 9.8); }
+    c.stroke();
+  } },
   holzaxt: { name: 'Holzaxt', stack: 1, tool: 'axe', power: 1, draw: axeDraw('#c79c66', '#e3c08c') },
   steinaxt: { name: 'Steinaxt', stack: 1, tool: 'axe', power: 2, draw: axeDraw('#8e8b84', '#d2cfc8') },
   angel: {
@@ -140,6 +163,7 @@ const RECIPES = [
   { out: 'feuer', n: 1, need: { stein: 3, holz: 3 }, station: 'hand', time: 4 },
   { out: 'werkbank', n: 1, need: { holz: 5 }, station: 'hand', time: 5 },
   { out: 'strauss', n: 1, need: { blume: 3 }, station: 'werkbank', time: 2 },
+  { out: 'brett', n: 2, need: { holz: 1 }, station: 'werkbank', time: 1.5 },
   { out: 'holzaxt', n: 1, need: { holz: 3 }, station: 'werkbank', time: 3 },
   { out: 'truhe', n: 1, need: { holz: 6 }, station: 'werkbank', time: 4 },
   { out: 'steinaxt', n: 1, need: { holz: 2, stein: 3 }, station: 'werkbank', time: 4 },

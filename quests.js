@@ -255,12 +255,13 @@ function npcQuestMark(o) {
 }
 function drawQuestMarkers(list) {
   for (const o of list) {
-    if (o.type !== 'npc' || o._emoji || (dialog && dialog.o === o)) continue;
+    const well = o.type === 'well' && o.talk && wellStage(o) === 'broken';   // kaputter Dorfbrunnen: wie eine Person
+    if ((o.type !== 'npc' && !well) || o._emoji || (dialog && dialog.o === o)) continue;
     const m = npcQuestMark(o);
     if (!m) continue;
     // mittig über dem Kopf – macht Platz, wenn dort das „E“ oder eine Sprechblase erscheint
     if (o._say || (interact && interact.o === o)) continue;
-    const x = o.x, y = o.y - (52 * charScale(o) + 10);
+    const x = o.x, y = well ? boundsOf(o).y - 4 : o.y - (52 * charScale(o) + 10);
     ctx.save();
     ctx.globalAlpha = 0.85;
     ctx.beginPath(); ctx.arc(x, y, 6.5, 0, Math.PI * 2);
@@ -343,7 +344,7 @@ function drawQuestTargets(list) {
   if (!tg.size) return;
   for (const o of list) {
     if (!tg.has(o) || (dialog && dialog.o === o)) continue;
-    const h = o.type === 'animal' ? specOf(o).h : 52 * charScale(o);
+    const h = o.type === 'animal' ? specOf(o).h : o.type === 'well' ? 62 : 52 * charScale(o);
     const x = o.x, y = o.y - h - (o.type === 'npc' ? 30 : 14) + Math.sin(time * 4) * 3;
     ctx.save();
     ctx.fillStyle = '#f0b429'; ctx.strokeStyle = 'rgba(74,58,16,0.8)'; ctx.lineWidth = 1.5;

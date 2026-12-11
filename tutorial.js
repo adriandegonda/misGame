@@ -63,7 +63,10 @@ const tutShown = () => tutList()[tutState().i] || tutQuest();   // die, die im F
 const tutDoneAt = (s, i) => i < s.max || (i === s.max && s.done);
 const tutActive = () => tutOn() && !tutState().fin && !!tutQuest();
 // Fenster offen: Spielfigur bleibt stehen
-function tutBlocking() { return tutActive() && tutState().open && !menuOpen; }
+function tutBlocking() { return (tutActive() && tutState().open || tutByeOn()) && !menuOpen; }
+// Abschlussmeldung nach dem letzten Schritt (bis sie mit E/OK geschlossen wird)
+const tutByeOn = () => tutOn() && !!rt && !!rt.tut && rt.tut.fin && !!rt.tut.bye;
+function tutBye() { if (rt && rt.tut) delete rt.tut.bye; saveGameSoon(); tutRender(true); }
 
 // Laufen zählen (aus update(), nur wenn die Figur wirklich laufen darf)
 function tutWalk(dt, ix, iy) {
@@ -112,7 +115,7 @@ function tutConfirm() {
   if (s.done) {
     s.max++; s.i = s.max; s.p = {};
     const q = tutQuest();
-    if (!q) { s.fin = true; s.open = false; }
+    if (!q) { s.fin = true; s.open = false; s.bye = true; }
     else { s.done = !!q.auto; s.open = true; }
     saveGameSoon(); tutRender(true);
   } else tutClose();
@@ -121,6 +124,7 @@ addEventListener('keydown', e => {
   if (!tutBlocking() || e.repeat) return;
   if (e.code === 'KeyE' || e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Escape') {
     e.preventDefault(); e.stopImmediatePropagation();
+    if (tutByeOn()) { tutBye(); return; }
     if (e.code === 'Escape') tutClose();
     else tutConfirm();
   }
@@ -150,6 +154,18 @@ function tutProgEl(q, s, big, full) {
 }
 function tutRender(force) {
   const pop = $('tutPop'), mini = $('tutMini');
+  if (tutByeOn() && !menuOpen) {
+    mini.classList.add('hidden');
+    if (tutKey === 'bye' && !force) return;
+    tutKey = 'bye'; pop.classList.remove('hidden'); pop.innerHTML = '';
+    pop.append(el('div', { class: 'tut-card card done' },
+      el('div', { class: 'tut-tag', text: 'Tutorial' }),
+      el('div', { class: 'tut-title', text: 'Tutorial geschafft!' }),
+      el('p', { class: 'tut-text', text: 'Probiere jetzt aus, erkunde das Spiel. Viel Spass!' }),
+      el('div', { class: 'tut-foot' }, el('span'),
+        el('button', { class: 'tut-ok', onclick: tutBye }, el('span', { class: 'ekey', text: 'E' }), el('span', { text: 'OK' })))));
+    return;
+  }
   const show = tutActive() && !menuOpen;
   if (!show) { pop.classList.add('hidden'); mini.classList.add('hidden'); tutKey = ''; return; }
   const s = tutState(), q = tutQuest(), v = tutShown(), vDone = tutDoneAt(s, s.i);

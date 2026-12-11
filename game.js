@@ -329,19 +329,10 @@ const DEFS = {
     collider: o => ({ c: [o.x, o.y - 10, 21] }),
     bounds: o => ({ x: o.x - 32, y: o.y - 68, w: 64, h: 76 }),
     draw(c, o) {
-      const x = o.x, y = o.y;
-      shadow(c, x, y, 27, 8);
-      c.fillStyle = '#8f8c85'; c.fillRect(x - 22, y - 18, 44, 14);
-      ellipse(c, x, y - 4, 22, 8, '#8f8c85');
-      c.fillStyle = 'rgba(0,0,0,0.1)'; c.fillRect(x - 22, y - 11, 44, 2);
-      ellipse(c, x, y - 18, 22, 9, '#b4b1aa');
-      ellipse(c, x, y - 18, 16, 6, '#3f7fa8');
-      rrect(c, x - 22, y - 58, 4, 42, 2, WOOD_DD);
-      rrect(c, x + 18, y - 58, 4, 42, 2, WOOD_DD);
-      c.strokeStyle = '#5a4030'; c.lineWidth = 1; c.beginPath(); c.moveTo(x, y - 54); c.lineTo(x, y - 34); c.stroke();
-      rrect(c, x - 4, y - 36, 8, 7, 2, '#8f6642');
-      poly(c, [x - 30, y - 52, x + 30, y - 52, x + 22, y - 68, x - 22, y - 68], '#c4603f');
-      poly(c, [x - 31, y - 53, x + 31, y - 53, x + 31, y - 48, x - 31, y - 48], '#9c4630');
+      const st = wellStage(o);
+      if (st === 'broken') { drawBrokenWell(c, o); return; }
+      if (st === 'plan') { drawWellPlan(c, o); return; }
+      drawWell(c, o);
     },
   },
   lamp: {
@@ -703,6 +694,7 @@ function normalizeObj(o) {
     o.x = o.hx; o.y = o.hy;
   }
   if (o.type === 'sign') o.lines = o.lines || [];
+  if (o.type === 'well' && o.talk) o.talk = normalizeTalk(o.talk);   // kaputter Brunnen mit Quest
   if (o.type === 'house' && o.enter === undefined) { o.enter = true; o.roomKind = o.roomKind || 'wohn'; }  // standardmässig begehbar
   if (o.type === 'animal') {
     o.species = o.species || 'kuh';
@@ -987,6 +979,11 @@ function demoWorld() {
     add('sign', tx - 1, ty + 1, { title, lines: [line] });   // Schild vor dem Haus, links vom Weg
     hs.roomKind = kind || 'wohn';
     if (kind) ensureRoom(hs);
+    if (kind === 'laden') {   // Demo: Seile gibt es nur gegen Edelsteine
+      const guido = world.maps[hs.room].objects.find(o => o.name === 'Händler Guido');
+      const tr = guido && guido.talk.nodes.find(n => n.type === 'trade');
+      if (tr) tr.offers.unshift({ id: 'o_seil', item: 'seil', n: 1, pay: 'edelstein', cost: 1 });
+    }
     if (kind === 'wohn') world.maps[hs.room].objects.push(makeObj('item', 5.5 * T, 7.75 * T, { item: 'fleisch', count: 2 }), makeObj('clock', 5.5 * T, 3.75 * T), makeObj('calendar', 6.5 * T, 2.75 * T));   // Standuhr: Tag ↔ Nacht · Kalender: Sommer ↔ Winter
     if (ty < 24) for (let y = ty + 1; y < 24; y++) setTile(tx, y, 1);
     else {
@@ -996,7 +993,20 @@ function demoWorld() {
       for (let x = a; x <= b; x++) setTile(x, 33, 1);
     }
   }
-  objs.push(makeObj('well', 33 * T, 25.3 * T, { v: 0.5 }));
+  // Dorfbrunnen: kaputt – Abschlussquest der Demo (20 Bretter, 20 Steine, 3 Seile: bei Händler Guido gegen Edelsteine von Martin und Luisa)
+  const well = makeObj('well', 33 * T, 25.3 * T, { v: 0.5, broken: true, demoEnd: true, name: 'Dorfbrunnen', questMarker: true,
+    talk: flowTalk([
+      { type: 'say', lines: ['Der Dorfbrunnen ist kaputt: Die Mauer bröckelt, das Dach ist heruntergefallen und das Seil fehlt.', 'Ohne Brunnen hat das Dorf kein frisches Wasser!'] },
+      { id: 'q_brunnen', type: 'quest', name: 'Den Dorfbrunnen reparieren', text: 'Zum Reparieren braucht es 20 Bretter, 20 Steine und 3 Seile. Bretter macht man an der Werkbank aus Holz. Seile tauscht Händler Guido im Laden gegen Edelsteine.',
+        items: [{ item: 'brett', n: 20 }, { item: 'stein', n: 20 }, { item: 'seil', n: 3 }], reward: [], rewardText: '' },
+      { type: 'set', actions: [{ v: '$ansehen', op: '+=', val: '2' }] },
+      { type: 'say', lines: ['Alles ist da! Jetzt liegt der Bauplan für den neuen Brunnen bereit.', 'Halte E gedrückt, um den Brunnen zu bauen.'] }]) });
+  {   // läuft die Quest schon: gleich zum Abgeben
+    const c = { id: 'c_brunnen', cond: parseCond('@q_brunnen == 1') };
+    well.talk.nodes[0].cases.push(c);
+    well.talk.links.push({ from: 'start', port: 'case:' + c.id, to: 'q_brunnen' });
+  }
+  objs.push(well);
   for (const [tx, ty] of [[29, 21], [36, 21], [29, 28], [36, 28]]) add('lamp', tx, ty);
   add('sign', 34, 29, { title: 'Herzlich\nwillkommen', lines: ['Willkommen in der Demo!', 'Nordwest: Taverne  ·  Südwest: Laden  ·  Osten: Froschteich', 'Bitte nicht die Blumen zertrampeln.', 'Alles, was du hier siehst, kannst du selber nachbauen.'] });
   // Radio auf einem Tisch beim Schild: Roda Mulin (startet damit), Nadal (nur in der Nähe) · eingebaute Hintergrundmusik
@@ -1029,10 +1039,10 @@ function demoWorld() {
       ]),
       newNode(['Warst du schon bei Martin? Er ist meistens am Teich im Nordosten.'], 'zustand == 1 && $nachricht == 1'),
       newNode(['Du hast es ihm gesagt? Wunderbar!', 'Hier, ein kleines Dankeschön: 5 Goldmünzen.'], 'zustand == 1 && $nachricht == 2', [], 'zustand = 2, #gold += 5, $ansehen += 1'),
-      newNode(['Schön, dich zu sehen!', 'In der Taverne gibt es übrigens den besten Beerensaft.']),
+      newNode(['Schön, dich zu sehen!', 'In der Taverne gibt es übrigens den besten Beerensaft.', 'Leider ist unser Dorfbrunnen kaputt. Vielleicht kannst du ihn reparieren?']),
     ],
   });
-  add('npc', 44, 18, {
+  const martin = add('npc', 44, 18, {
     name: 'Bauer Martin', color: '#7a8a3a', hair: '#d9d2c5', skin: SKINS[1], wander: true,
     dialogs: [
       newNode(['Oh, hallo! Du siehst aus, als hättest du eine Nachricht für mich.'], '$nachricht == 1', [
@@ -1055,12 +1065,31 @@ function demoWorld() {
       newNode(['Fang mich doch!', 'Haha, viel zu langsam!', 'Hinter dem Laden wachsen übrigens Erdbeeren.']),
     ],
   });
+  // Martin: Edelsteine für die Seile – erst, wenn Valentinas Nachricht überbracht und Sabrinas Katzen gefüttert sind
+  {
+    const g = martin.talk, start = gNode(g, 'start'), y0 = Math.max(...g.nodes.map(n => n.y || 0)) + 200;
+    const intro = { id: 'm_seil_intro', type: 'say', x: 340, y: y0, lines: ['Du hast mir Valentinas Nachricht gebracht, und Sabrina erzählt allen, wie du ihre Katzen gefüttert hast.', 'Dir kann man vertrauen! Weisst du, dass unser Dorfbrunnen kaputt ist?', 'Für den Brunnen braucht es Seile. Die tauscht Händler Guido im Laden – aber nur gegen Edelsteine.', 'Ich hätte zwei Edelsteine für dich. Zuerst brauchen meine Kühe aber Futter.'] };
+    const quest = { id: 'q_seil', type: 'quest', x: 630, y: y0, name: 'Edelsteine von Bauer Martin', text: 'Bringst du mir 5 Heu? Das wächst auf der Weide. Dann bekommst du zwei Edelsteine.',
+      items: [{ item: 'heu', n: 5 }], reward: [{ item: 'edelstein', n: 2 }], rewardText: 'Danke, Berta und Liesel freuen sich! Hier sind zwei Edelsteine.' };
+    const after = { id: 'm_seil_after', type: 'say', x: 920, y: y0, lines: ['Für den Brunnen brauchst du 3 Seile – also 3 Edelsteine. Einen dritten hat vielleicht Luisa.', 'Dazu 20 Bretter und 20 Steine. Bretter machst du an der Werkbank aus Holz – Robo hilft beim Holzsammeln!'] };
+    const hint = { id: 'm_seil_hint', type: 'say', x: 920, y: y0 + 200, lines: ['Seile tauscht Händler Guido im Laden – aber nur gegen Edelsteine.', 'Ich hätte zwei Edelsteine, aber die gebe ich nur jemandem, dem man im Dorf vertrauen kann.', 'Hilf zuerst Valentina und Sabrina, dann reden wir weiter.'] };
+    g.nodes.push(intro, quest, after, hint);
+    const cOn = { id: 'c_seil_on', cond: parseCond('@q_seil == 1') }, cNew = { id: 'c_seil_new', cond: parseCond('@q_seil == 0 && $nachricht == 2 && @q_sabrina == 2') };
+    start.cases.push(cOn, cNew);
+    g.links.push({ from: 'start', port: 'case:' + cOn.id, to: quest.id }, { from: 'start', port: 'case:' + cNew.id, to: intro.id },
+      { from: intro.id, port: 'out', to: quest.id }, { from: quest.id, port: 'out', to: after.id });
+    // im Gruss: nach dem Seil fragen (solange es noch nicht geht)
+    const ch = g.nodes.find(n => n.type === 'choice' && n.options.some(op => op.text === 'Tschüss!'));
+    const op = { id: 'o_seil', text: 'Weisst du, wo es Seile gibt?', cond: parseCond('@q_seil == 0') };
+    ch.options.splice(ch.options.length - 1, 0, op);
+    g.links.push({ from: ch.id, port: 'opt:' + op.id, to: hint.id });
+  }
   demoSet(valentina, 'demoValentina', { size: 1.15, arms: 0.4, eyes: 0.5 });
   const luisa = add('npc', 27, 33, {
     name: 'Luisa', body: 'maedchen', color: '#d95b9a', hair: '#c98b3c', skin: SKINS[0], wander: true,
     talk: flowTalk([
       { type: 'say', lines: ['Ich liebe Blumen!', 'Aus drei Blumen kann man an der Werkbank einen Strauss binden.'] },
-      { id: 'q_luisa', type: 'quest', name: 'Blumenstrauss für Luisa', text: 'Bringst du mir einen Blumenstrauss?', items: [{ item: 'strauss', n: 1 }], reward: [{ item: 'gold', n: 2 }], rewardText: 'Der ist wunderschön! Danke – hier, zwei Goldmünzen.' },
+      { id: 'q_luisa', type: 'quest', name: 'Blumenstrauss für Luisa', text: 'Bringst du mir einen Blumenstrauss?', items: [{ item: 'strauss', n: 1 }], reward: [{ item: 'gold', n: 2 }, { item: 'edelstein', n: 1 }], rewardText: 'Der ist wunderschön! Danke – hier, zwei Goldmünzen.' },
       { type: 'set', actions: [{ v: '$ansehen', op: '+=', val: '1' }] },
       { type: 'say', lines: ['Den stelle ich gleich bei uns vor das Haus.'] },
       { type: 'leave' },
@@ -1618,7 +1647,10 @@ function findInteract() {
   if (typeof sleeping === 'function' && sleeping()) return null;   // im Bett: nichts anderes
   for (const o of map.objects) {
     if (isTaken(o)) continue;
-    if (TALKERS.has(o.type)) {
+    if (o.type === 'well' && o.broken && wellStage(o) !== 'done') {   // kaputter Dorfbrunnen: Quest wie bei einer Person, danach bauen
+      const d = talkDistance(o);
+      if (d < TALK_RANGE) { if (wellStage(o) === 'plan') take(d, { kind: 'build', o }); else if (canTalk(o)) take(d, { kind: 'talk', o }); }
+    } else if (TALKERS.has(o.type)) {
       const d = talkDistance(o);
       if (d < TALK_RANGE && canTalk(o)) take(d, { kind: 'talk', o });
     } else if (o.type === 'robot') {
@@ -1694,6 +1726,7 @@ function interactIcon(it) {
     case 'crop': return 'heu';
     case 'chop': return 'holz';
     case 'mine': return 'stein';
+    case 'build': return 'brett';
     case 'stump': case 'chopbush': return 'holz';
     case 'feed': return handItem();
     case 'animal': return animalShortIcon(it.o);
@@ -1716,7 +1749,7 @@ function interactIcon(it) {
 // mit Kontroller gespielt (pad.js setzt html.pad): Symbole des Kontrollers statt Tasten
 const padMode = () => document.documentElement.classList.contains('pad');
 // Taste E: kurz = nur E · lang = E mit Strich darüber (füllt sich beim Halten grün)
-const HOLD_KINDS = new Set(['gather', 'chop', 'mine', 'stump', 'chopbush', 'crop']);
+const HOLD_KINDS = new Set(['gather', 'chop', 'mine', 'stump', 'chopbush', 'crop', 'build']);
 // grow (0–1): beim Arbeiten wird der Strich über dem E langsam breiter und dicker (das E bleibt gleich)
 function drawEKey(cx, y, size, long, hold, grow = 0) {
   ctx.save();
@@ -1781,7 +1814,7 @@ function drawKeyHint(x, y, icon, long, hold, grow) {
   if (icon) hintIcon(icon, x0 + 16, y);
   ctx.restore();
 }
-const INTERACT_LABELS = { feed: 'Füttern', pet: 'Streicheln', plant: 'Säen', crop: 'Ernten', craft: 'Werkbank', chop: 'Fällen', pickup: 'Aufheben', fish: 'Angeln' };
+const INTERACT_LABELS = { build: 'Bauen', feed: 'Füttern', pet: 'Streicheln', plant: 'Säen', crop: 'Ernten', craft: 'Werkbank', chop: 'Fällen', pickup: 'Aufheben', fish: 'Angeln' };
 function interactLabel(it) {
   if (it.kind === 'talk') return '';
   if (it.kind === 'robot') return it.o._gen ? 'Anhalten' : 'Aktivieren';
@@ -1797,6 +1830,7 @@ function interactLabel(it) {
 function interactAnchor(it) {
   const p = world.player;
   if (it.at) return { x: it.at.x, y: boundsOf(it.at).y - 14 };   // über den Tresen angesprochen
+  if (it.kind === 'talk' && it.o.type === 'well') return { x: it.o.x, y: boundsOf(it.o).y - 8 };
   if (it.kind === 'talk' || it.kind === 'robot') return { x: it.o.x, y: it.o.type === 'sign' ? boundsOf(it.o).y - 18 : it.o.y - (it.o.type === 'robot' ? 83 : 52 * charScale(it.o) + 8) };   // vorne auf dem oberen Rand des Namensschilds
   if (it.kind === 'door') return { x: it.o.x, y: it.o.y - 62 };
   if (it.kind === 'animal') return { x: it.o.x, y: animalInfoVisible(it.o) ? infoTop(it.o) - 18 : it.o.y - specOf(it.o).h - 24 };
@@ -1830,6 +1864,7 @@ function doInteract() {
     case 'gather': playerGather(it.o); break;
     case 'chop': playerChop(it.o); break;
     case 'mine': playerMine(it.o); break;
+    case 'build': wellBuild(it.o); break;
     case 'stump': playerStump(it.o); break;
     case 'chopbush': playerChopBush(it.o); break;
     case 'pickup': pickupDrop(it.d); break;
@@ -1916,7 +1951,7 @@ function update(dt) {
     talkTarget = interact && interact.kind === 'talk' ? interact.o : null;
 
     // Kamera folgt; im Gespräch mit einer Person nah auf beide zoomen
-    const talkO = dialog && (dialog.o.type === 'npc' || dialog.o.type === 'sign') ? dialog.o : null;   // Person / Schild: nah heran
+    const talkO = dialog && (dialog.o.type === 'npc' || dialog.o.type === 'sign' || dialog.o.type === 'well') ? dialog.o : null;   // Person / Schild / Brunnen: nah heran
     const fx = talkO ? (p.x + talkO.x) / 2 : p.x, fy = talkO ? (p.y + talkO.y) / 2 - 34 : p.y - 24;
     const k = Math.min(1, dt * (talkO ? 4 : 7));
     cam.x += (fx - cam.x) * k;
@@ -3465,7 +3500,7 @@ function demoInfo() {
   if (v) return (DEMO_NAMES.includes(world.name) ? '' : 'aus Demo, ') + 'Version ' + v;
   return world && DEMO_NAMES.includes(world.name) ? 'ältere Version' : '';
 }
-const GAME_VERSION = '0.15c';   // Zahl = Version im Verlauf, Buchstabe = Unterversion (nur im Pausenmenü)
+const GAME_VERSION = '0.15f';   // Zahl = Version im Verlauf, Buchstabe = Unterversion (nur im Pausenmenü)
 const TEACHER_PDF = 'docs/misGame-Kommentar-Lehrpersonen.pdf';   // Pausenmenü: über der Versionsnummer
 const CONTACT_MAIL = 'adrian.degonda@gmail.com';
 // E-Mail als Symbol: öffnet eine neue E-Mail mit Betreff „misGame“
@@ -3485,6 +3520,7 @@ const CHANGELOG = [
   ]],
   ['0.15', [
     'Questsystem: Aufgaben-Quests (was machen, Ziel, wie oft) im Gesprächs-Editor',
+    'Demo: verkettete Abschlussquests – Edelsteine sammeln, Seile tauschen, Dorfbrunnen reparieren und bauen',
   ]],
   ['0.14', [
     'Schneelandschaft (Kalender wechselt Sommer und Winter) und Schlafen im Bett',
