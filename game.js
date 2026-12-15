@@ -893,13 +893,19 @@ function makeRoom(kind, house, parentId) {
       break;
     case 'schmiede':
       add('fireplace', 2, 3); add('anvil', 4, 5); add('barrel', 8, 3); add('barrel', 9, 3); add('chest', 9, 6);
-      add('npc', 5, 4, { name: 'Schmiedin Lili', color: '#5b6c8f', hair: '#6b4423', skin: SKINS[3], questMarker: true,
+      const lili = add('npc', 5, 4, { name: 'Schmiedin Lili', color: '#5b6c8f', hair: '#6b4423', skin: SKINS[3], questMarker: true,
         talk: flowTalk([
           { type: 'say', lines: ['Klong! Klong!', 'Mir geht das Holz für die Esse aus.'] },
           { id: 'q_greta', type: 'quest', name: 'Holz für Lili', text: 'Bringst du mir 5 Holz? Ich bezahle gut.', items: [{ item: 'holz', n: 5 }], reward: [{ item: 'gold', n: 4 }], rewardText: 'Danke! Hier, deine Belohnung.' },
           { type: 'set', actions: [{ v: '$ansehen', op: '+=', val: '1' }] },
           { type: 'say', lines: ['Im Dorf spricht man schon gut über dich!'] }],
           { cond: '@q_greta == 2', lines: ['Klong! Das Feuer brennt wieder prächtig – dank dir.'] }) });
+      {   // nach der Quest kauft Lili immer wieder Holz für die Esse
+        const g = lili.talk, alt = g.nodes.find(n => n.type === 'say' && n.y === 260), last = g.nodes[g.nodes.length - 2];
+        const tr = { id: 'l_holz', type: 'trade', x: 620, y: 260, text: 'Holz kann ich immer brauchen. Ich zahle dir gut dafür!', offers: [
+          { id: 'v1', item: 'gold', n: 1, pay: 'holz', cost: 2 }] };
+        g.nodes.push(tr); g.links.push({ from: alt.id, port: 'out', to: tr.id }, { from: last.id, port: 'out', to: tr.id });
+      }
       break;
     case 'bibliothek':
       add('shelf', 2, 3); add('shelf', 4, 3); add('shelf', 6, 3); add('shelf', 8, 3);
@@ -1038,7 +1044,7 @@ function demoWorld() {
         newAnswer('Jetzt gerade nicht.', '', ['Schade. Vielleicht später?']),
       ]),
       newNode(['Warst du schon bei Martin? Er ist meistens am Teich im Nordosten.'], 'zustand == 1 && $nachricht == 1'),
-      newNode(['Du hast es ihm gesagt? Wunderbar!', 'Hier, ein kleines Dankeschön: 5 Goldmünzen.'], 'zustand == 1 && $nachricht == 2', [], 'zustand = 2, #gold += 5, $ansehen += 1'),
+      newNode(['Du hast es ihm gesagt? Wunderbar!', 'Hier, ein kleines Dankeschön: 5 Goldmünzen.'], 'zustand == 1 && $nachricht == 2', [], 'zustand = 2, #gold += 5, #edelstein += 1, $ansehen += 1'),
       newNode(['Schön, dich zu sehen!', 'In der Taverne gibt es übrigens den besten Beerensaft.', 'Leider ist unser Dorfbrunnen kaputt. Vielleicht kannst du ihn reparieren?']),
     ],
   });
@@ -1157,7 +1163,7 @@ function demoWorld() {
       { type: 'say', lines: ['Hallo!', 'Siehst du die Katzen Mila und Kit? Die zwei haben bestimmt Hunger.'] },
       { id: 'q_sabrina', type: 'quest', name: 'Fisch für die Katzen', text: 'Gibst du Mila und Kit je einen Fisch? Eine Angel baust du an der Werkbank aus 3 Holz.',
         items: [], tasks: [{ id: 't_mila', act: 'feed', target: 'id:' + mila.id, item: 'fisch', n: 1 }, { id: 't_kit', act: 'feed', target: 'id:' + kit.id, item: 'fisch', n: 1 }],
-        reward: [{ item: 'gold', n: 3 }], rewardText: 'Die zwei schnurren ja richtig! Danke – hier, drei Goldmünzen.' },
+        reward: [{ item: 'gold', n: 3 }, { item: 'edelstein', n: 1 }], rewardText: 'Die zwei schnurren ja richtig! Danke – hier, drei Goldmünzen.' },
       { type: 'say', lines: ['Schönes Wetter heute, nicht wahr?'] }],
       { cond: '@q_sabrina == 2', lines: ['Mila und Kit sind jetzt satt und zufrieden.', 'Schönes Wetter heute, nicht wahr?'] }),
   });
@@ -3500,7 +3506,7 @@ function demoInfo() {
   if (v) return (DEMO_NAMES.includes(world.name) ? '' : 'aus Demo, ') + 'Version ' + v;
   return world && DEMO_NAMES.includes(world.name) ? 'ältere Version' : '';
 }
-const GAME_VERSION = '0.15f';   // Zahl = Version im Verlauf, Buchstabe = Unterversion (nur im Pausenmenü)
+const GAME_VERSION = '0.15g';   // Zahl = Version im Verlauf, Buchstabe = Unterversion (nur im Pausenmenü)
 const TEACHER_PDF = 'docs/misGame-Kommentar-Lehrpersonen.pdf';   // Pausenmenü: über der Versionsnummer
 const CONTACT_MAIL = 'adrian.degonda@gmail.com';
 // E-Mail als Symbol: öffnet eine neue E-Mail mit Betreff „misGame“
