@@ -6,6 +6,15 @@
     // Direkt über GitHub Pages geöffnet (nicht eingebettet)? → auf eduGaming.ch spielen. Mit ?direkt bleibt man hier.
     if (location.hostname.endsWith('github.io') && window.top === window.self && !/[?&]direkt\b/.test(location.search))
       location.replace('https://edugaming.ch/materialien/misgame.html#spielen');
+    // Direkt auf eduGaming.ch/misgame/ geöffnet (nicht in der misGame-Seite eingebettet)? → anonym zählen.
+    // Nur eine Zahl pro Tag, keine Cookies, keine IP-Speicherung (Zähler der Website).
+    else if (/(^|\.)edugaming\.ch$/.test(location.hostname) && window.top === window.self) (function () {
+      try {
+        var d = new Blob([JSON.stringify({ item: 'misgame-direkt' })], { type: 'application/json' });
+        if (!(navigator.sendBeacon && navigator.sendBeacon('/api/click.php', d)))
+          fetch('/api/click.php', { method: 'POST', body: d, keepalive: true }).catch(function () {});
+      } catch (e) {}
+    })();
   </script>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
